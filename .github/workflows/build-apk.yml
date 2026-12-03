@@ -1,0 +1,81 @@
+name: Build ESHRA SAT APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract Source
+        run: |
+          mkdir -p extracted
+          ZIP=$(find . -maxdepth 1 -iname '*.zip' | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "Source ZIP not found"
+            exit 1
+          fi
+
+          unzip -o "$ZIP" -d extracted
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          SETTINGS=$(find extracted -name settings.gradle.kts | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "Gradle project not found"
+            exit 1
+          fi
+
+          PROJECT=$(dirname "$SETTINGS")
+          cd "$PROJECT"
+
+          for i in 1 2 3 4 5; do
+            echo "Build attempt $i"
+
+            if gradle assembleDebug --no-daemon; then
+              break
+            fi
+
+            if [ "$i" -eq 5 ]; then
+              exit 1
+            fi
+
+            echo "Waiting before retry..."
+            sleep $((i * 30))
+          done
+
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "APK not generated"
+            exit 1
+          fi
+
+          cp "$APK" "$GITHUB_WORKSPACE/ESHRA-SAT-Editor.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESHRA-SAT-Editor
+          path: ESHRA-SAT-Editor.apk
