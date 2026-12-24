@@ -1,0 +1,13 @@
+<resources>
+    <color name="bg_dark">#F4F6FC</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="surface_card_alt">#EEF1FA</color>
+    <color name="accent_cyan">#6C4CE6</color>
+    <color name="accent_emerald">#16A88A</color>
+    <color name="accent_amber">#F2A93B</color>
+    <color name="text_primary">#202943</color>
+    <color name="text_secondary">#71809B</color>
+    <color name="badge_bg">#E9E5FF</color>
+    <color name="stroke_subtle">#DDE3F0</color>
+    <color name="pill_bg">#E9E5FF</color>
+</resources>
