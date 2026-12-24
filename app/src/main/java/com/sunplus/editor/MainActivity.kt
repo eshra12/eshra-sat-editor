@@ -1,0 +1,1369 @@
+package com.sunplus.editor
+
+import android.app.AlertDialog
+import android.net.Uri
+import android.content.Context
+import android.os.Build
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONObject
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.widget.AdapterView
+import android.widget.FrameLayout
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.SeekBar
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import java.util.Collections
+import java.text.Collator
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var tvStatus: TextView
+    private lateinit var tvStats: TextView
+    private lateinit var tvFileSizeBadge: TextView
+    private lateinit var tvChannelCountBadge: TextView
+    private lateinit var tvSatCountBadge: TextView
+    private lateinit var recyclerChannels: RecyclerView
+    private lateinit var editorScrollView: androidx.core.widget.NestedScrollView
+    private var addingChannelRows = false
+    private var pageAppendPosted = false
+    private var suppressSatelliteCallback = false
+    private lateinit var etSearch: EditText
+    private lateinit var btnFilterClean: Button
+    private lateinit var spinnerSatellites: Spinner
+    private lateinit var btnTheme: Button
+    private val worker = Executors.newSingleThreadExecutor()
+    // Latest-request-wins filtering: at most one running job and one queued job.
+    // Discarding stale queued work prevents rapid TV/Radio taps from building a backlog.
+    private val filterWorker = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue<Runnable>(1),
+        ThreadPoolExecutor.DiscardOldestPolicy()
+    )
+    private val filterGeneration = AtomicInteger(0)
+    private val translationCache by lazy { getSharedPreferences("translation_cache", Context.MODE_PRIVATE) }
+
+    private var rawFileBytes: ByteArray? = null
+    private var pendingExportBytes: ByteArray? = null
+    private val allChannels = mutableListOf<ChannelItem>()
+    private val visibleChannels = mutableListOf<ChannelItem>()
+    private val satelliteOptions = mutableListOf(SunplusCodec.ALL_SATELLITES)
+    private val selectedChannelIds = linkedSetOf<Int>()
+    private val globalOrder = HashMap<Int, Int>()
+    private val satelliteOrder = HashMap<Int, Int>()
+    private lateinit var tvSelectionStatus: TextView
+    private lateinit var satAdapter: ArrayAdapter<String>
+    private lateinit var adapter: ChannelAdapter
+
+    private var arabicOnlyMode = false
+    private var channelKindFilter = "ALL"
+    private data class EditSnapshot(val names: Map<Int, String>, val satellites: Map<Int, String>)
+    private val undoStack = ArrayDeque<EditSnapshot>()
+    private var selectedSatellite = SunplusCodec.ALL_SATELLITES
+
+    private val openFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) loadFile(uri)
+    }
+
+    private val saveFileLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
+        if (uri != null) saveFile(uri)
+    }
+    private val compareFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) compareWithFile(uri)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val passedTheme = intent.getStringExtra("appearance_theme")
+        if (passedTheme != null) {
+            getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("theme", passedTheme).apply()
+            intent.removeExtra("appearance_theme") // Prevent recreate() from restoring the old home-screen choice.
+        }
+        val savedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"
+        val nightMode = if (savedTheme == "dark") AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        // Select the concrete resource theme before Activity creation, then synchronize
+        // AppCompat's night configuration so values-night resources are actually applied.
+        setTheme(if (savedTheme == "dark") R.style.Theme_SunplusEditor_Dark else R.style.Theme_SunplusEditor_Light)
+        AppCompatDelegate.setDefaultNightMode(nightMode)
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        applySystemBars(savedTheme)
+
+
+        tvStatus = findViewById(R.id.tvStatus)
+        tvStats = findViewById(R.id.tvStats)
+        tvFileSizeBadge = findViewById(R.id.tvFileSizeBadge)
+        tvChannelCountBadge = findViewById(R.id.tvChannelCountBadge)
+        tvSatCountBadge = findViewById(R.id.tvSatCountBadge)
+        recyclerChannels = findViewById(R.id.recyclerChannels)
+        etSearch = findViewById(R.id.etSearch)
+        btnFilterClean = findViewById(R.id.btnFilterClean)
+        spinnerSatellites = findViewById(R.id.spinnerSatellites)
+        btnTheme = findViewById(R.id.btnTheme)
+
+        val btnOpen: Button = findViewById(R.id.btnOpen)
+        val btnAutoArabize: Button = findViewById(R.id.btnAutoArabize)
+        val btnSave: Button = findViewById(R.id.btnSave)
+        val btnAutoSort: Button = findViewById(R.id.btnAutoSort)
+        val btnToolsHub: Button = findViewById(R.id.btnToolsHub)
+
+        satAdapter = ArrayAdapter(this, R.layout.spinner_item_dark, satelliteOptions).apply {
+            setDropDownViewResource(R.layout.spinner_dropdown_dark)
+        }
+        spinnerSatellites.adapter = satAdapter
+        spinnerSatellites.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                selectedSatellite = satelliteOptions.getOrElse(position) { SunplusCodec.ALL_SATELLITES }
+                // Spinner may dispatch its first selection immediately when its adapter
+                // is attached, before ChannelAdapter and RecyclerView are initialized.
+                // Guard this callback to prevent a launch-time crash/black screen.
+                if (::adapter.isInitialized && !suppressSatelliteCallback) {
+                    // Avoid layout animations on every TV/Radio/satellite switch.
+                    // They repeatedly animate dozens of rows and cause visible stalls.
+                    adapter.resetAnimations()
+                    applyFilters()
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        adapter = ChannelAdapter(
+            items = visibleChannels,
+            globalOrder = globalOrder,
+            satelliteOrder = satelliteOrder,
+            onEditClick = { item, pos -> showEditDialog(item, pos) },
+            onMoveUp = { pos -> moveChannel(pos, pos - 1) },
+            onMoveDown = { pos -> moveChannel(pos, pos + 1) },
+            onMoveToNumber = { item -> showMoveToNumberDialog(item) },
+            selectedIds = selectedChannelIds,
+            onSelectionChanged = { updateSelectionStatus() }
+        )
+
+        tvSelectionStatus = TextView(this).apply {
+            text = "التحديد: 0"
+            setTextColor(getColor(R.color.text_primary))
+            textSize = 12f
+            setPadding(18, 8, 18, 8)
+            setOnClickListener { showGroupActions() }
+        }
+        (recyclerChannels.parent as? android.view.ViewGroup)?.let { parent ->
+            val wrapper = parent as? FrameLayout
+            wrapper?.addView(tvSelectionStatus, FrameLayout.LayoutParams(-1, dpUi(38), android.view.Gravity.TOP))
+            recyclerChannels.setPadding(recyclerChannels.paddingLeft, dpUi(38), recyclerChannels.paddingRight, recyclerChannels.paddingBottom)
+        }
+
+        recyclerChannels.layoutManager = LinearLayoutManager(this)
+        recyclerChannels.setHasFixedSize(false)
+        recyclerChannels.setItemViewCacheSize(12)
+        recyclerChannels.itemAnimator = null
+        recyclerChannels.isNestedScrollingEnabled = false
+        recyclerChannels.layoutAnimation = null
+        recyclerChannels.adapter = adapter
+
+        // Keep the unified outer scroll, but always extend the channel window when
+        // the list cannot fill the viewport or the user reaches its end. This fixes
+        // the former 28-row dead end on short screens / first layout passes.
+        editorScrollView = findViewById(R.id.editorScroll)
+
+        // One continuous page scroll. The outer NestedScrollView is the only
+        // scrolling surface; channel rows are appended in small pages as the
+        // user approaches the bottom, avoiding a full 1,000+ row measure pass.
+        findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
+        editorScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val child = editorScrollView.getChildAt(0) ?: return@setOnScrollChangeListener
+            val remaining = child.height - (scrollY + editorScrollView.height)
+            if (remaining <= dpUi(420) && adapter.hasMoreRows()) {
+                adapter.appendDisplayedWindow(80)
+                ensureChannelPageFillsViewport()
+            }
+        }
+
+        val tvTitle: TextView = findViewById(R.id.tvTitle)
+        tvTitle.alpha = 0f
+        tvTitle.translationY = -16f
+        tvTitle.animate().alpha(1f).translationY(0f).setDuration(320).setInterpolator(DecelerateInterpolator()).start()
+
+        btnOpen.setOnClickListener { openFileLauncher.launch(arrayOf("*/*")) }
+        if (savedInstanceState == null && intent.getBooleanExtra("pick_file_on_start", false)) {
+            btnOpen.post { openFileLauncher.launch(arrayOf("*/*")) }
+        }
+        updateThemeButton(savedTheme)
+        btnTheme.setOnClickListener { toggleTheme() }
+        val undoButton = com.google.android.material.button.MaterialButton(this).apply {
+            text = "↶ تراجع خطوة"; textSize = 12f; isAllCaps = false
+            setOnClickListener { undoLastEdit() }
+        }
+        (btnTheme.parent as? LinearLayout)?.addView(undoButton, LinearLayout.LayoutParams(-1, dpUi(38)).apply { topMargin = dpUi(6) })
+
+        tvSatCountBadge.setOnClickListener { showSatelliteManager() }
+
+        btnAutoArabize.setOnClickListener {
+            pushUndoSnapshot()
+            if (allChannels.isEmpty()) {
+                Toast.makeText(this, "افتح ملف قنوات الأول", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            var changed = 0
+            val targets = if (selectedSatellite == SunplusCodec.ALL_SATELLITES) allChannels
+            else allChannels.filter { it.satellite == selectedSatellite }
+            targets.forEach {
+                val ar = SunplusCodec.autoArabize(it.name)
+                if (ar != it.name) {
+                    it.name = ar
+                    changed++
+                }
+            }
+            adapter.notifyDataSetChanged()
+            Toast.makeText(this, "تم تعريب $changed قناة", Toast.LENGTH_SHORT).show()
+        }
+
+        btnSave.setOnClickListener { showPreSaveDialog() }
+        btnAutoSort.setOnClickListener { showAutoSortDialog() }
+        btnToolsHub.setOnClickListener { showToolsHub() }
+        buildToolsGrid()
+
+        val kindButtons = listOf(
+            findViewById<com.google.android.material.button.MaterialButton>(R.id.btnAllChannels),
+            findViewById<com.google.android.material.button.MaterialButton>(R.id.btnTvChannels),
+            findViewById<com.google.android.material.button.MaterialButton>(R.id.btnRadioChannels)
+        )
+        fun updateKindButtons() {
+            val values = listOf("ALL", "TV", "RADIO")
+            kindButtons.forEachIndexed { i, button ->
+                val active = channelKindFilter == values[i]
+                button.setBackgroundColor(if (active) android.graphics.Color.rgb(124, 76, 218) else getColor(R.color.surface_card_alt))
+                button.setTextColor(if (active) android.graphics.Color.WHITE else getColor(R.color.text_primary))
+            }
+        }
+        kindButtons.forEachIndexed { i, button -> button.setOnClickListener {
+            channelKindFilter = listOf("ALL", "TV", "RADIO")[i]
+            updateKindButtons(); applyFilters()
+        } }
+        updateKindButtons()
+
+        btnFilterClean.setOnClickListener {
+            arabicOnlyMode = !arabicOnlyMode
+            btnFilterClean.text = if (arabicOnlyMode) "الكل" else "العربي فقط"
+            applyFilters()
+        }
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { applyFilters() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun updateThemeButton(theme: String) {
+        btnTheme.text = if (theme == "dark") "☀ الوضع الفاتح" else "☾ الوضع الداكن"
+    }
+
+    private fun toggleTheme() {
+        val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
+        val current = prefs.getString("theme", "light") ?: "light"
+        val next = if (current == "dark") "light" else "dark"
+        prefs.edit().putString("theme", next).apply()
+        val mode = if (next == "dark") AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        // setDefaultNightMode already recreates AppCompat activities when the mode changes.
+        // Avoid a second manual recreate, which can race the first recreation and leave
+        // the old palette on screen on some Android builds.
+        AppCompatDelegate.setDefaultNightMode(mode)
+    }
+
+    private fun applySystemBars(theme: String) {
+        val dark = theme == "dark"
+        val barColor = getColor(R.color.bg_dark)
+        window.statusBarColor = barColor
+        window.navigationBarColor = barColor
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (dark) 0 else
+                (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        }
+    }
+
+    private fun showRenameSatelliteDialog() {
+        if (allChannels.isEmpty() || selectedSatellite == SunplusCodec.ALL_SATELLITES) {
+            Toast.makeText(this, "اختار القمر من القائمة ثم اضغط إدارة الأقمار", Toast.LENGTH_SHORT).show(); return
+        }
+        val input = EditText(this).apply { setText(selectedSatellite); textDirection = View.TEXT_DIRECTION_RTL; hint = "اسم القمر الجديد" }
+        AlertDialog.Builder(this).setTitle("إعادة تسمية القمر").setView(input)
+            .setPositiveButton("حفظ") { _, _ ->
+                val newName = SunplusCodec.cleanDisplayName(input.text.toString())
+                if (newName.isNotBlank() && newName != selectedSatellite) {
+                    pushUndoSnapshot()
+                    allChannels.filter { it.satellite == selectedSatellite }.forEach { it.satellite = newName }
+                    rebuildChannelPositions()
+                    val old = selectedSatellite
+                    val index = satelliteOptions.indexOf(old)
+                    if (index >= 0) satelliteOptions[index] = newName
+                    satAdapter.notifyDataSetChanged(); selectedSatellite = newName
+                    spinnerSatellites.setSelection(satelliteOptions.indexOf(newName).coerceAtLeast(0))
+                    applyFilters(); Toast.makeText(this, "تم تعديل اسم القمر وسيُحفظ داخل الملف", Toast.LENGTH_SHORT).show()
+                }
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun translateOnline() {
+        if (allChannels.isEmpty()) { Toast.makeText(this, "افتح ملف قنوات أولاً", Toast.LENGTH_SHORT).show(); return }
+        val targets = (if (selectedSatellite == SunplusCodec.ALL_SATELLITES) allChannels else allChannels.filter { it.satellite == selectedSatellite })
+            .filter { it.name.any { c -> c in 'A'..'Z' || c in 'a'..'z' } && !SunplusCodec.hasArabicLetters(it.name) }
+        if (targets.isEmpty()) { Toast.makeText(this, "لا توجد أسماء أجنبية تحتاج ترجمة", Toast.LENGTH_SHORT).show(); return }
+        tvStatus.text = "جاري التعريب عبر الإنترنت…"
+        worker.execute {
+            var changed = 0
+            for (channel in targets) {
+                val key = channel.name.trim().uppercase()
+                val cached = translationCache.getString(key, null)
+                val translated = cached ?: runCatching {
+                    val q = URLEncoder.encode(channel.name, "UTF-8")
+                    val url = URL("https://api.mymemory.translated.net/get?q=$q&langpair=en|ar")
+                    val conn = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 9000; readTimeout = 9000; requestMethod = "GET" }
+                    try {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        JSONObject(body).getJSONObject("responseData").getString("translatedText")
+                    } finally { conn.disconnect() }
+                }.getOrNull()
+                if (!translated.isNullOrBlank() && translated != channel.name && translated.length < 38) {
+                    channel.name = SunplusCodec.cleanDisplayName(translated)
+                    translationCache.edit().putString(key, channel.name).apply()
+                    changed++
+                }
+            }
+            runOnUiThread {
+                adapter.notifyDataSetChanged(); tvStatus.text = "اكتمل التعريب عبر الإنترنت"
+                Toast.makeText(this, "تمت ترجمة $changed من ${targets.size} اسم. راجع الأسماء قبل الحفظ", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun showFileTypeChooser() {
+        val families = arrayOf("Sunplus / صن بلص", "أنواع أجهزة أخرى — قريباً")
+        AlertDialog.Builder(this)
+            .setTitle("اختر نوع جهاز الرسيفر")
+            .setSingleChoiceItems(families, 0) { dialog, which ->
+                dialog.dismiss()
+                if (which != 0) {
+                    Toast.makeText(this, "دعم الأنواع الأخرى سيضاف لاحقاً. المتاح حالياً Sunplus DB15.", Toast.LENGTH_LONG).show()
+                } else showSunplusFormatChooser()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showSunplusFormatChooser() {
+        val formats = arrayOf("DB15 — ملفات BIN / ABS (قراءة وتعديل)", "DB15S — دعم التحرير غير متاح لهذا التخطيط حالياً")
+        AlertDialog.Builder(this)
+            .setTitle("اختر صيغة ملف Sunplus")
+            .setSingleChoiceItems(formats, 0) { dialog, which ->
+                dialog.dismiss()
+                if (which == 0) openFileLauncher.launch(arrayOf("*/*"))
+                else Toast.makeText(this, "لم نفعّل DB15S حتى لا نخاطر بتلف ملف القنوات. اختر DB15 المدعوم.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("رجوع") { _, _ -> showFileTypeChooser() }
+            .show()
+    }
+
+    private fun loadFile(uri: Uri) {
+        // File I/O and binary parsing can take several seconds on large receiver dumps.
+        // Keep both operations off the UI thread so the app remains responsive.
+        tvStatus.text = "جارٍ قراءة ملف القنوات…"
+        findViewById<View>(R.id.btnOpen)?.isEnabled = false
+        findViewById<View>(R.id.btnSave)?.isEnabled = false
+        worker.execute {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        out.write(buffer, 0, count)
+                    }
+                    out.toByteArray()
+                }
+                require(bytes != null && bytes.isNotEmpty()) { "الملف فارغ أو تعذرت قراءته" }
+                val parsed = SunplusCodec.scanChannels(bytes)
+                require(parsed.isNotEmpty()) { "لم يتم العثور على قنوات مدعومة في الملف" }
+                val sats = parsed.asSequence().map { it.satellite }.distinct().sorted().toList()
+                val report = SunplusCodec.lastScanReport
+
+                runOnUiThread {
+                    try {
+                        rawFileBytes = bytes
+                        allChannels.clear()
+                        allChannels.addAll(parsed)
+                        rebuildChannelPositions()
+                        selectedChannelIds.clear()
+                        allChannels.forEach { it.originalSatellite = it.satellite }
+                        satelliteOptions.clear()
+                        satelliteOptions.add(SunplusCodec.ALL_SATELLITES)
+                        satelliteOptions.addAll(sats)
+                        satAdapter.notifyDataSetChanged()
+                        selectedSatellite = SunplusCodec.ALL_SATELLITES
+                        // Suppress the spinner callback during file initialization.
+                        // Run exactly one filter pass after all file metadata is ready.
+                        suppressSatelliteCallback = true
+                        spinnerSatellites.setSelection(0)
+                        suppressSatelliteCallback = false
+
+                        val sizeMb = bytes.size / (1024f * 1024f)
+                        tvFileSizeBadge.text = if (sizeMb >= 0.5f) String.format(Locale.ROOT, "%.2f MB", sizeMb) else "${bytes.size / 1024} KB"
+                        tvChannelCountBadge.text = "${allChannels.size} قناة"
+                        tvSatCountBadge.text = "${sats.size} قمر  ⚙"
+                        tvStatus.text = if (report != null) {
+                            "تمت قراءة ${report.total} سجل • تلفزيون ${report.tv} • راديو ${report.radio}" +
+                                if (report.unknown > 0) " • غير معروف ${report.unknown} (للقراءة فقط)" else " • جميع السجلات معروفة"
+                        } else "تم تحميل الملف بنجاح • جاهز للتعديل"
+                        adapter.resetAnimations()
+                        applyFilters()
+                        recyclerChannels.scrollTo(0, 0)
+                    } finally {
+                        findViewById<View>(R.id.btnOpen)?.isEnabled = true
+                        findViewById<View>(R.id.btnSave)?.isEnabled = true
+                    }
+                }
+            } catch (e: Exception) {
+                val reason = e.message ?: e.javaClass.simpleName
+                runOnUiThread {
+                    findViewById<View>(R.id.btnOpen)?.isEnabled = true
+                    findViewById<View>(R.id.btnSave)?.isEnabled = true
+                    tvStatus.text = "تعذر فتح الملف"
+                    AlertDialog.Builder(this)
+                        .setTitle("تعذر قراءة ملف القنوات")
+                        .setMessage("لم يتم تحميل الملف.\n\nالسبب: $reason\n\nتأكد أن الملف من نوع Sunplus المدعوم بصيغة BIN أو ABS.")
+                        .setPositiveButton("اختيار ملف آخر") { _, _ -> openFileLauncher.launch(arrayOf("*/*")) }
+                        .setNegativeButton("رجوع", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    /** Prepare and validate the export before Android's Save As picker is opened. */
+    private fun showPreSaveDialog() {
+        val base = rawFileBytes
+        if (base == null || allChannels.isEmpty()) {
+            Toast.makeText(this, "افتح ملف قنوات الأول", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val updated = try {
+            SunplusCodec.applyChangesToBytes(base, allChannels)
+        } catch (e: Exception) {
+            AlertDialog.Builder(this)
+                .setTitle("تعذر تجهيز الملف")
+                .setMessage("لم يتم الحفظ لحماية ملفك الأصلي.\n\nالسبب: ${e.message}")
+                .setPositiveButton("حسنًا", null).show()
+            return
+        }
+
+        val validation = runCatching {
+            require(updated.size == base.size) { "حجم الملف تغير بصورة غير متوقعة" }
+            require(updated.size >= 4 && String(updated, 0, 4, Charsets.US_ASCII) == "db15") { "ترويسة DB15 غير سليمة" }
+            val reparsed = SunplusCodec.scanChannels(updated)
+            require(reparsed.size == allChannels.size) { "عدد القنوات بعد إعادة الفحص لا يطابق العدد قبل الحفظ" }
+            val report = SunplusCodec.lastScanReport ?: error("لم يتم إنشاء تقرير الفحص")
+            require(report.total == allChannels.size) { "عدد السجلات في الترويسة غير مطابق" }
+            report
+        }
+
+        if (validation.isFailure) {
+            AlertDialog.Builder(this).setTitle("الملف غير آمن للحفظ")
+                .setMessage("أوقفت الحفظ لأن الملف لم يجتز فحص ما بعد التعديل.\n\n${validation.exceptionOrNull()?.message}\n\nملفك الأصلي لم يتغير.")
+                .setPositiveButton("حسنًا", null).show()
+            return
+        }
+
+        val report = validation.getOrThrow()
+        val unknownNote = if (report.unknown > 0) "\n⚠ سجلات غير معروفة: ${report.unknown} — تم الاحتفاظ بها، لكنها تحتاج اختبارًا على موديل الرسيفر." else "\n✓ كل سجلات القنوات معروفة للمحلل."
+        val statusText = "✓ صيغة DB15 سليمة\n✓ الحجم الأصلي محفوظ\n✓ إعادة فتح الملف برمجيًا نجحت\n✓ عدد السجلات مطابق: ${report.total}\n✓ تلفزيون: ${report.tv} | راديو: ${report.radio}$unknownNote\n\nالحالة: اجتاز فحوص السلامة البنيوية. لا يمكن ضمان التوافق النهائي مع كل موديلات Sunplus إلا بتجربته على الرسيفر نفسه."
+
+        val nameInput = EditText(this).apply {
+            setText("sunplus_edited.bin")
+            hint = "اسم الملف"
+            setSingleLine(true)
+            selectAll()
+        }
+        val details = TextView(this).apply {
+            text = statusText
+            textSize = 14f
+            setPadding(0, 0, 0, 18)
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 12, 24, 0)
+            addView(details)
+            addView(TextView(this@MainActivity).apply { text = "اسم الملف قبل الحفظ:"; textSize = 14f })
+            addView(nameInput)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("مراجعة الملف قبل الحفظ")
+            .setView(layout)
+            .setPositiveButton("حفظ الملف") { _, _ ->
+                var fileName = nameInput.text.toString().trim()
+                    .replace(Regex("[\\/:*?\"<>|]"), "_")
+                if (fileName.isBlank()) fileName = "sunplus_edited.bin"
+                if (!fileName.contains('.')) fileName += ".bin"
+                pendingExportBytes = updated
+                saveFileLauncher.launch(fileName)
+            }
+            .setNegativeButton("مراجعة لاحقًا", null)
+            .show()
+    }
+
+    private fun saveFile(uri: Uri) {
+        val updated = pendingExportBytes ?: return
+        try {
+            val output = contentResolver.openOutputStream(uri, "w")
+                ?: throw IllegalStateException("تعذر فتح مكان الحفظ")
+            output.use { it.write(updated); it.flush() }
+            pendingExportBytes = null
+            tvStatus.text = "تم الحفظ — اجتاز الملف فحوص السلامة البنيوية"
+            Toast.makeText(this, "تم حفظ ملف القنوات بنجاح", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "فشل الحفظ: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showAutoSortDialog() {
+        if (allChannels.isEmpty()) {
+            Toast.makeText(this, "افتح ملف قنوات أولاً", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val options = arrayOf(
+            "أبجدي حسب اسم القناة",
+            "حسب القمر ثم اسم القناة",
+            "التلفزيون أولاً ثم الراديو",
+            "حسب القمر ثم النوع ثم الاسم"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("الترتيب التلقائي")
+            .setMessage("سيتم ترتيب القائمة الكاملة وحفظ الترتيب الجديد داخل الملف، وليس ترتيب النتائج الظاهرة فقط.")
+            .setItems(options) { _, which ->
+                val collator = Collator.getInstance(Locale("ar")).apply {
+                    strength = Collator.PRIMARY
+                }
+                val nameComparator = Comparator<ChannelItem> { a, b ->
+                    collator.compare(SunplusCodec.cleanDisplayName(a.name), SunplusCodec.cleanDisplayName(b.name))
+                }
+                when (which) {
+                    0 -> allChannels.sortWith(nameComparator)
+                    1 -> allChannels.sortWith(compareBy<ChannelItem>({ it.satellite.lowercase(Locale.ROOT) }).thenComparator { a, b -> nameComparator.compare(a, b) })
+                    2 -> allChannels.sortWith(compareBy<ChannelItem>({ if (it.channelType.equals("TV", true)) 0 else 1 }).thenComparator { a, b -> nameComparator.compare(a, b) })
+                    3 -> allChannels.sortWith(
+                        compareBy<ChannelItem>({ it.satellite.lowercase(Locale.ROOT) }, { if (it.channelType.equals("TV", true)) 0 else 1 })
+                            .thenComparator { a, b -> nameComparator.compare(a, b) }
+                    )
+                }
+                rebuildChannelPositions()
+                applyFilters()
+                recyclerChannels.scrollToPosition(0)
+                tvStatus.text = "تم تطبيق الترتيب التلقائي — راجع القائمة قبل الحفظ"
+                Toast.makeText(this, "تم ترتيب ${allChannels.size} قناة. احفظ الملف لتثبيت الترتيب.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun buildToolsGrid() {
+        val grid = findViewById<android.widget.GridLayout>(R.id.toolsGrid)
+        grid.columnCount = 1
+        val tools = listOf(
+            Triple("مطابقة ملف آخر", "⇄", 4),
+            Triple("التعريب التلقائي", "ع", 8),
+            Triple("إلغاء كل المحددات", "☆", 9),
+            Triple("ترتيب حسب التصنيفات", "☷", 6),
+            Triple("تنظيف الأسماء", "✓", 0),
+            Triple("إزالة التطويل", "×", 1),
+            Triple("كشف القنوات المكررة", "▦", 3),
+            Triple("التطويل العربي وتوحيد الأطوال", "↔", 2),
+            Triple("ترتيب حسب قائمة الأقمار", "↕", 7),
+            Triple("إدارة الأقمار وترتيبها", "◉", 12),
+            Triple("معاينة مثل شاشة الرسيفر", "▣", 5)
+        )
+        tools.forEach { (title, symbol, action) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(dpUi(12), dpUi(9), dpUi(12), dpUi(9))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.WHITE); cornerRadius = dpUi(14).toFloat()
+                    setStroke(dpUi(1), 0xFFE7E3F1.toInt())
+                }
+                val icon = TextView(this@MainActivity).apply {
+                    text = symbol; textSize = 19f; gravity = android.view.Gravity.CENTER
+                    setTextColor(0xFF7950C8.toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFF0EAFE.toInt()); cornerRadius = dpUi(11).toFloat() }
+                }
+                addView(icon, LinearLayout.LayoutParams(dpUi(40), dpUi(40)))
+                addView(TextView(this@MainActivity).apply {
+                    text = title; textSize = 14f; setTextColor(0xFF29283A.toInt())
+                    gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.RIGHT
+                    setPadding(dpUi(12), 0, dpUi(4), 0)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(TextView(this@MainActivity).apply { text = "‹"; textSize = 25f; setTextColor(0xFF9A91AA.toInt()) })
+                isClickable = true; isFocusable = true
+                setOnClickListener {
+                    if (allChannels.isEmpty()) { Toast.makeText(this@MainActivity, "افتح ملف قنوات أولاً", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                    when (action) {
+                        0 -> cleanAllNames(); 1 -> removeAllTatweel(); 2 -> bulkTatweel()
+                        3 -> showDuplicateReport(); 4 -> compareFileLauncher.launch(arrayOf("*/*"))
+                        5 -> showReceiverPreview(); 6 -> sortByCategory(); 7 -> sortBySatelliteList()
+                        8 -> bulkArabize(); 9 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
+                        12 -> showSatelliteManager()
+                        16 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
+                        else -> Toast.makeText(this@MainActivity, "الأداة غير متاحة لهذا النوع من الملفات حالياً", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            grid.addView(row, android.widget.GridLayout.LayoutParams().apply {
+                width = android.widget.GridLayout.LayoutParams.MATCH_PARENT
+                height = android.widget.GridLayout.LayoutParams.WRAP_CONTENT
+                setMargins(0, dpUi(3), 0, dpUi(3))
+            })
+        }
+    }
+
+    private fun showToolsHub() {
+        if (allChannels.isEmpty()) {
+            Toast.makeText(this, "افتح ملف قنوات أولاً", Toast.LENGTH_SHORT).show(); return
+        }
+        val tools = listOf(
+            "تنظيف الأسماء والتنسيق" to "✓",
+            "إزالة التطويل من الأسماء" to "×",
+            "تطويل أسماء القنوات" to "↔",
+            "كشف القنوات المكررة" to "▦",
+            "مطابقة ملفين" to "⇄",
+            "معاينة شاشة الرسيفر" to "▣",
+            "ترتيب تلفزيون / راديو" to "☷",
+            "ترتيب حسب الأقمار" to "↕",
+            "التعريب التلقائي" to "ع"
+        )
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 12, 18, 8) }
+        val heading = TextView(this).apply {
+            text = "إدارة وتحرير القنوات"; textSize = 19f; setTextColor(0xFF24243A.toInt())
+            gravity = android.view.Gravity.RIGHT or android.view.Gravity.CENTER_VERTICAL
+            setPadding(8, 12, 8, 16); typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        root.addView(heading)
+        val scroll = android.widget.ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tools.forEachIndexed { index, item ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(14, 13, 14, 13)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (index % 2 == 0) 0xFFF9F8FF.toInt() else 0xFFFFFFFF.toInt())
+                    cornerRadius = 18f
+                }
+                val icon = TextView(this@MainActivity).apply {
+                    text = item.second; textSize = 19f; gravity = android.view.Gravity.CENTER
+                    setTextColor(0xFF8050D8.toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFEDE5FF.toInt()); cornerRadius = 14f }
+                    setPadding(10, 8, 10, 8)
+                }
+                addView(icon, LinearLayout.LayoutParams(42, 42))
+                val label = TextView(this@MainActivity).apply {
+                    text = item.first; textSize = 15f; setTextColor(0xFF29283A.toInt())
+                    gravity = android.view.Gravity.RIGHT or android.view.Gravity.CENTER_VERTICAL
+                    setPadding(12, 0, 4, 0)
+                }
+                addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            row.setOnClickListener {
+                toolsDialog.dismiss()
+                when (index) {
+                    0 -> cleanAllNames(); 1 -> removeAllTatweel(); 2 -> bulkTatweel(); 3 -> showDuplicateReport()
+                    4 -> compareFileLauncher.launch(arrayOf("*/*")); 5 -> showReceiverPreview()
+                    6 -> sortByCategory(); 7 -> sortBySatelliteList(); 8 -> bulkArabize()
+                }
+            }
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.bottomMargin = 5
+            list.addView(row, lp)
+        }
+        scroll.addView(list); root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        toolsDialog = AlertDialog.Builder(this).setView(root).setNegativeButton("إغلاق", null).create()
+        toolsDialog.show()
+    }
+
+    private lateinit var toolsDialog: AlertDialog
+
+    private fun cleanAllNames() {
+        var changed = 0
+        allChannels.filter { it.editable }.forEach { ch ->
+            val clean = SunplusCodec.cleanDisplayName(ch.name)
+                .replace(Regex("\\s+"), " ")
+                .replace(Regex("[|]+"), " ")
+                .trim()
+            if (clean != ch.name) { ch.name = clean; changed++ }
+        }
+        applyFilters()
+        Toast.makeText(this, "تم تنسيق $changed اسم. راجع ثم احفظ.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun removeAllTatweel() {
+        var changed = 0
+        allChannels.filter { it.editable }.forEach { ch ->
+            val clean = ch.name.replace("ـ", "")
+            if (clean != ch.name) { ch.name = clean; changed++ }
+        }
+        applyFilters()
+        Toast.makeText(this, "تمت إزالة التطويل من $changed اسم", Toast.LENGTH_LONG).show()
+    }
+
+    private fun bulkTatweel(targetsInput: List<ChannelItem>? = null, onApplied: (() -> Unit)? = null) {
+        val purple = android.graphics.Color.rgb(124, 76, 218)
+        val pale = android.graphics.Color.rgb(237, 229, 250)
+        val ink = android.graphics.Color.rgb(74, 55, 105)
+        val arabicChannels = (targetsInput ?: allChannels).filter { it.editable && SunplusCodec.hasArabicLetters(it.name) }
+        val samples = arabicChannels.take(5)
+        val avg = if (arabicChannels.isEmpty()) 0 else arabicChannels.map { it.name.length }.average().toInt()
+        val maxLen = arabicChannels.maxOfOrNull { it.name.length } ?: 0
+        var mode = 0 // 0 ratio, 1 fixed target length, 2 fixed width
+        var amount = 260 // actual high-range insertion density
+
+        fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+        fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+            this.text = text; textSize = size; setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        fun card(text: String): TextView = label(text, 13f, purple, true).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(pale); cornerRadius = dp(14).toFloat()
+            }
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundColor(android.graphics.Color.WHITE)
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        titleBox.addView(label("التطويل العربي وتوحيد أطوال الأسماء", 18f, ink, true))
+        titleBox.addView(label("معاينة فورية قبل التطبيق", 11f, android.graphics.Color.GRAY))
+        header.addView(titleBox)
+        header.addView(card("✦").apply { textSize = 20f; layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)) })
+        root.addView(header)
+
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(12)) }
+        listOf("${arabicChannels.size}\nالقنوات العربية", "$avg\nالمتوسط", "$maxLen\nالحد الأقصى").forEach { value ->
+            stats.addView(card(value).apply { textSize = 14f; layoutParams = LinearLayout.LayoutParams(0, dp(62), 1f).apply { marginEnd = dp(5) } })
+        }
+        root.addView(stats)
+        root.addView(label("نمط التطويل", 13f, ink, true).apply { setPadding(0, dp(4), 0, dp(8)) })
+        val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // Assigned after the preview views are created; listeners call it later.
+        var updatePreview: () -> Unit = {}
+        val modeButtons = listOf("نسبي (×)", "طول ثابت", "عرض ثابت").map { card(it).apply { layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) } } }
+        modeButtons.forEachIndexed { i, v -> modeRow.addView(v); v.setOnClickListener { mode = i; updatePreview() } }
+        root.addView(modeRow)
+        val removeButton = card("إزالة التطويل").apply { layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) } }
+        root.addView(removeButton)
+        val valueLabel = label("درجة التطويل لكل اسم: 3.8x", 14f, purple, true).apply { gravity = android.view.Gravity.END; setPadding(0, dp(8), 0, dp(4)) }
+        root.addView(valueLabel)
+        val seek = SeekBar(this).apply { max = 600; progress = amount; progressTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(18, 139, 126)); thumbTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(18, 139, 126)) }
+        root.addView(seek)
+        root.addView(label("الأسماء الأطول من الهدف لا تُقص، والتطويل لا يتجاوز سعة الاسم.", 11f, android.graphics.Color.GRAY).apply { setPadding(0, 0, 0, dp(8)) })
+        val previewTitle = label("معاينة مباشرة (عينة)", 14f, ink, true)
+        root.addView(previewTitle)
+        val preview = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(5), 0, dp(8)) }
+        root.addView(preview)
+        val changeSample = card("تغيير العينة").apply { layoutParams = LinearLayout.LayoutParams(-2, dp(38)).apply { bottomMargin = dp(8) } }
+        root.addView(changeSample)
+        val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val close = Button(this).apply { text = "إغلاق"; layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f) }
+        val apply = Button(this).apply { text = "تطبيق"; layoutParams = LinearLayout.LayoutParams(0, dp(48), 1.5f).apply { marginStart = dp(8) }; backgroundTintList = android.content.res.ColorStateList.valueOf(purple); setTextColor(android.graphics.Color.WHITE) }
+        footer.addView(close); footer.addView(apply); root.addView(footer)
+
+        var sampleOffset = 0
+        fun transformed(name: String, channel: ChannelItem): String {
+            val plain = name.replace("ـ", "")
+            val limit = (channel.slotSize - 1).coerceAtLeast(8)
+            return when (mode) {
+                0 -> SunplusCodec.applyTatweel(plain, 1 + (amount / 5), limit)
+                1 -> {
+                    val target = 5 + amount
+                    var result = plain
+                    var n = 1
+                    while (result.length < target && n <= 120) {
+                        val candidate = SunplusCodec.applyTatweel(plain, n, limit)
+                        if (candidate.length <= result.length) break
+                        result = candidate; n++
+                    }
+                    result
+                }
+                else -> SunplusCodec.applyTatweel(plain, 1 + (amount / 5), limit)
+            }
+        }
+        updatePreview = {
+            modeButtons.forEachIndexed { i, v ->
+                v.setBackgroundColor(if (i == mode) purple else pale)
+                v.setTextColor(if (i == mode) android.graphics.Color.WHITE else purple)
+            }
+            val ratio = 1.0 + amount / 5.0
+            valueLabel.text = when (mode) {
+                0 -> "درجة التطويل لكل اسم: ${"%.1f".format(Locale.US, ratio)}x"
+                1 -> "الطول المستهدف: ${5 + amount} حرفاً"
+                else -> "عرض ثابت: مستوى ${1 + amount / 10}"
+            }
+            preview.removeAllViews()
+            val rows = if (samples.isEmpty()) emptyList() else samples.drop(sampleOffset % samples.size) + samples.take(sampleOffset % samples.size)
+            rows.take(5).forEach { ch ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(5), 0, dp(5)) }
+                row.addView(label(ch.name, 13f, android.graphics.Color.GRAY).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f); gravity = android.view.Gravity.END })
+                row.addView(label("  ←  ", 12f, purple, true))
+                row.addView(label(transformed(ch.name, ch), 13f, purple, true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f); gravity = android.view.Gravity.END })
+                preview.addView(row)
+            }
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) { amount = progress; updatePreview() }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        changeSample.setOnClickListener { sampleOffset++; updatePreview() }
+        removeButton.setOnClickListener {
+            pushUndoSnapshot()
+            var changed = 0
+            arabicChannels.forEach { ch -> val v = ch.name.replace("ـ", ""); if (v != ch.name) { ch.name = v; changed++ } }
+            applyFilters(); Toast.makeText(this, "تمت إزالة التطويل من $changed اسم", Toast.LENGTH_LONG).show()
+        }
+        val dialog = AlertDialog.Builder(this).setView(root).create()
+        close.setOnClickListener { dialog.dismiss() }
+        apply.setOnClickListener {
+            var changed = 0
+            pushUndoSnapshot()
+            arabicChannels.forEach { ch ->
+                val result = transformed(ch.name, ch)
+                if (result != ch.name) { ch.name = result; changed++ }
+            }
+            applyFilters(); onApplied?.invoke(); Toast.makeText(this, "تم تطبيق التطويل على $changed اسم. راجع الأسماء قبل الحفظ.", Toast.LENGTH_LONG).show(); dialog.dismiss()
+        }
+        updatePreview()
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94).toInt(), (resources.displayMetrics.heightPixels * 0.88).toInt())
+    }
+
+    private fun showDuplicateReport() {
+        val groups = allChannels.filter { it.editable }
+            .groupBy { it.name.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim() }
+            .filter { it.key.isNotBlank() && it.value.size > 1 }
+        val report = if (groups.isEmpty()) "لم يتم العثور على أسماء مكررة." else groups.entries.take(80).joinToString("\n") { (name, items) ->
+            "$name  •  ${items.size} مرات  •  أرقام: ${items.joinToString { it.id.toString() }}"
+        }
+        AlertDialog.Builder(this).setTitle("كشف القنوات المكررة (${groups.size} مجموعة)")
+            .setMessage(report + "\n\nالكشف فقط؛ الحذف غير مفعّل لأن حذف السجلات يتطلب إعادة بناء جداول DB15 وفهارسها.")
+            .setPositiveButton("حسنًا", null).show()
+    }
+
+    private fun showReceiverPreview() {
+        val navy = 0xFF10265D.toInt()
+        val blue = 0xFF21438F.toInt()
+        val selectedColor = 0xFFFFD84D.toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(navy)
+            setPadding(dpUi(8), dpUi(8), dpUi(8), dpUi(8))
+        }
+        val header = TextView(this).apply {
+            text = "قائمة القنوات"
+            textSize = 22f; setTextColor(0xFFFFFFFF.toInt())
+            gravity = android.view.Gravity.CENTER; setPadding(12, dpUi(12), 12, dpUi(12))
+            setBackgroundColor(blue); typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        root.addView(header, LinearLayout.LayoutParams(-1, dpUi(58)))
+
+        val satLabel = TextView(this).apply {
+            text = "اختيار القمر"; textSize = 13f; setTextColor(0xFFE0E7FF.toInt())
+            gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.RIGHT
+            setPadding(dpUi(8), dpUi(6), dpUi(8), 0)
+        }
+        root.addView(satLabel)
+        val previewSatOptions = satelliteOptions.toList()
+        val satSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, R.layout.spinner_item_dark, previewSatOptions).also {
+                it.setDropDownViewResource(R.layout.spinner_dropdown_dark)
+            }
+            setSelection(previewSatOptions.indexOf(selectedSatellite).coerceAtLeast(0))
+        }
+        root.addView(satSpinner, LinearLayout.LayoutParams(-1, dpUi(48)))
+
+        val previewFrame = FrameLayout(this).apply { setBackgroundColor(navy) }
+        val scroll = android.widget.ScrollView(this)
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(rows)
+        previewFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        val watermark = TextView(this).apply {
+            text = "محمد عشره"
+            textSize = 27f
+            setTextColor(0x35FFFFFF)
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD_ITALIC)
+            gravity = android.view.Gravity.CENTER
+            rotation = -18f
+            isClickable = false
+            isFocusable = false
+        }
+        previewFrame.addView(watermark, FrameLayout.LayoutParams(-1, -1))
+        root.addView(previewFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        var selectedPreviewId: Int? = null
+        var previewChannels = emptyList<ChannelItem>()
+        var previewShown = 0
+        val previewRows = linkedMapOf<Int, View>()
+        fun appendPreviewRows() {
+            val end = minOf(previewChannels.size, previewShown + 120)
+            for (index in previewShown until end) {
+                val ch = previewChannels[index]
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(dpUi(12), dpUi(4), dpUi(12), dpUi(4))
+                    setBackgroundColor(if (ch.id == selectedPreviewId) selectedColor else if (index % 2 == 0) 0xFF19366F.toInt() else navy)
+                    isClickable = true
+                    isFocusable = true
+                }
+                val num = TextView(this).apply {
+                    text = String.format(Locale.ROOT, "%04d", index + 1); textSize = 17f
+                    setTextColor(if (ch.id == selectedPreviewId) 0xFF17213B.toInt() else 0xFFFFFFFF.toInt())
+                    gravity = android.view.Gravity.CENTER
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                row.addView(num, LinearLayout.LayoutParams(dpUi(58), dpUi(42)))
+                val icon = TextView(this).apply {
+                    text = if (ch.channelType == "RADIO") "♫" else "▣"; textSize = 16f
+                    setTextColor(if (ch.id == selectedPreviewId) 0xFF17213B.toInt() else 0xFFFFFFFF.toInt())
+                    gravity = android.view.Gravity.CENTER
+                }
+                row.addView(icon, LinearLayout.LayoutParams(dpUi(36), dpUi(42)))
+                val name = TextView(this).apply {
+                    text = ch.name; textSize = 18f
+                    setTextColor(if (ch.id == selectedPreviewId) 0xFF17213B.toInt() else 0xFFFFFFFF.toInt())
+                    gravity = android.view.Gravity.RIGHT or android.view.Gravity.CENTER_VERTICAL
+                    textDirection = View.TEXT_DIRECTION_RTL; maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                row.addView(name, LinearLayout.LayoutParams(0, dpUi(42), 1f))
+                previewRows[ch.id] = row
+                row.setOnClickListener {
+                    val old = selectedPreviewId
+                    selectedPreviewId = ch.id
+                    old?.let { id -> previewRows[id]?.let { oldRow ->
+                        val oldIndex = previewChannels.indexOfFirst { it.id == id }
+                        oldRow.setBackgroundColor(if (oldIndex % 2 == 0) 0xFF19366F.toInt() else navy)
+                        (oldRow as? LinearLayout)?.let { line ->
+                            for (i in 0 until line.childCount) (line.getChildAt(i) as? TextView)?.setTextColor(0xFFFFFFFF.toInt())
+                        }
+                    } }
+                    row.setBackgroundColor(selectedColor)
+                    for (i in 0 until row.childCount) (row.getChildAt(i) as? TextView)?.setTextColor(0xFF17213B.toInt())
+                }
+                rows.addView(row, LinearLayout.LayoutParams(-1, dpUi(52)))
+            }
+            previewShown = end
+        }
+        fun renderPreview(satellite: String) {
+            previewChannels = if (satellite == SunplusCodec.ALL_SATELLITES) allChannels
+                else allChannels.filter { it.satellite == satellite }
+            selectedPreviewId = previewChannels.firstOrNull()?.id
+            previewShown = 0
+            previewRows.clear()
+            rows.removeAllViews()
+            appendPreviewRows()
+            scroll.scrollTo(0, 0)
+        }
+        scroll.setOnScrollChangeListener { v: View, _, y, _, _ ->
+            if (previewShown < previewChannels.size && y + v.height >= rows.height - dpUi(260)) appendPreviewRows()
+        }
+        satSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                renderPreview(previewSatOptions.getOrElse(position) { SunplusCodec.ALL_SATELLITES })
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        renderPreview(satSpinner.selectedItem?.toString() ?: SunplusCodec.ALL_SATELLITES)
+
+        val footer = TextView(this).apply {
+            text = "اضغط على أي قناة لتحديدها باللون الأصفر — العلامة المائية للمعاينة فقط"
+            textSize = 12f; setTextColor(0xFFFFFFFF.toInt()); gravity = android.view.Gravity.CENTER
+            setPadding(8, dpUi(9), 8, dpUi(9)); setBackgroundColor(blue)
+        }
+        root.addView(footer, LinearLayout.LayoutParams(-1, dpUi(44)))
+        val dialog = AlertDialog.Builder(this).setView(root).setPositiveButton("إغلاق", null).create()
+        dialog.setOnShowListener {
+            val width = (resources.displayMetrics.widthPixels * 0.96f).toInt()
+            val height = (resources.displayMetrics.heightPixels * 0.90f).toInt()
+            dialog.window?.setLayout(width, height)
+        }
+        dialog.show()
+    }
+
+    private fun sortByCategory() {
+        allChannels.sortWith(compareBy<ChannelItem>({ when (it.channelType) { "TV" -> 0; "RADIO" -> 1; else -> 2 } }, { it.name.lowercase(Locale.ROOT) }))
+        applyFilters(); recyclerChannels.scrollToPosition(0)
+        tvStatus.text = "تم الترتيب حسب التصنيف — راجع القائمة قبل الحفظ"
+    }
+
+    private fun sortBySatelliteList() {
+        val order = satelliteOptions.drop(1).withIndex().associate { it.value to it.index }
+        allChannels.sortWith(compareBy<ChannelItem>({ order[it.satellite] ?: Int.MAX_VALUE }, { it.name.lowercase(Locale.ROOT) }))
+        applyFilters(); recyclerChannels.scrollToPosition(0)
+        tvStatus.text = "تم الترتيب حسب قائمة الأقمار — راجع القائمة قبل الحفظ"
+    }
+
+    private fun bulkArabize() {
+        var changed = 0
+        allChannels.filter { it.editable }.forEach { ch ->
+            val value = SunplusCodec.autoArabize(ch.name)
+            if (value != ch.name) { ch.name = value; changed++ }
+        }
+        applyFilters()
+        Toast.makeText(this, "تم تعريب $changed اسم من القاموس المحلي", Toast.LENGTH_LONG).show()
+    }
+
+    private fun compareWithFile(uri: Uri) {
+        worker.execute {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("تعذر قراءة الملف")
+                val other = SunplusCodec.scanChannels(bytes)
+                val keys = other.map { normalizeCompareName(it.name) }.filter { it.isNotBlank() }.toSet()
+                val currentKeys = allChannels.map { normalizeCompareName(it.name) }.filter { it.isNotBlank() }.toSet()
+                val common = currentKeys.intersect(keys).size
+                val onlyCurrent = currentKeys - keys
+                val onlyOther = keys - currentKeys
+                val report = "ملفك الحالي: ${allChannels.size} قناة\nالملف المقارن: ${other.size} قناة\nأسماء متطابقة: $common\nموجودة في الحالي فقط: ${onlyCurrent.size}\nموجودة في الملف الآخر فقط: ${onlyOther.size}\n\nأمثلة من الملف الآخر فقط:\n${onlyOther.take(35).joinToString("\n")}"
+                runOnUiThread { AlertDialog.Builder(this).setTitle("نتيجة مطابقة الملفين").setMessage(report).setPositiveButton("حسنًا", null).show() }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "تعذرت المقارنة: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun normalizeCompareName(value: String) = value.lowercase(Locale.ROOT)
+        .replace("ـ", "").replace(Regex("[^\\p{L}\\p{N}]"), "").trim()
+
+
+    private fun dpUi(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun updateSelectionStatus() {
+        if (!::tvSelectionStatus.isInitialized) return
+        tvSelectionStatus.text = "☑ ${selectedChannelIds.size} قناة محددة   •   اضغط لإجراءات المجموعة   •   ضغطة مطولة لتحديد الظاهر"
+    }
+
+    private fun selectAllVisible() {
+        val visibleEditable = visibleChannels.filter { it.editable }
+        if (visibleEditable.all { selectedChannelIds.contains(it.id) }) visibleEditable.forEach { selectedChannelIds.remove(it.id) }
+        else visibleEditable.forEach { selectedChannelIds.add(it.id) }
+        adapter.notifyDataSetChanged(); updateSelectionStatus()
+    }
+
+    private fun showGroupActions() {
+        val selected = allChannels.filter { selectedChannelIds.contains(it.id) && it.editable }
+        if (selected.isEmpty()) { Toast.makeText(this, "حدد القنوات أولاً", Toast.LENGTH_SHORT).show(); return }
+        val actions = arrayOf("تنظيف الأسماء", "إزالة التطويل", "تطويل المجموعة", "التعريب التلقائي", "إلغاء التحديد")
+        AlertDialog.Builder(this).setTitle("إجراءات ${selected.size} قناة محددة")
+            .setItems(actions) { dialog, which ->
+                when (which) {
+                    0 -> selected.forEach { it.name = SunplusCodec.cleanDisplayName(it.name) }
+                    1 -> selected.forEach { it.name = it.name.replace("ـ", "") }
+                    2 -> { dialog.dismiss(); bulkTatweel(selected); return@setItems }
+                    3 -> selected.forEach { it.name = SunplusCodec.autoArabize(it.name) }
+                    4 -> selectedChannelIds.clear()
+                }
+                adapter.notifyDataSetChanged(); updateSelectionStatus(); applyFilters()
+                Toast.makeText(this, "تم تنفيذ الإجراء على المجموعة المحددة", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun showSatelliteManager() {
+        if (satelliteOptions.size <= 1) { Toast.makeText(this, "افتح ملف قنوات أولاً", Toast.LENGTH_SHORT).show(); return }
+        val names = satelliteOptions.drop(1).toMutableList()
+        val purple = 0xFF7048C8.toInt()
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpUi(12), dpUi(8), dpUi(12), dpUi(8)) }
+        val hint = TextView(this).apply { text = "كل الأقمار • اختر القمر أو غيّر ترتيبه من الأسهم"; textSize = 12f; setPadding(0, 0, 0, dpUi(8)) }
+        panel.addView(hint)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = android.widget.ScrollView(this).apply { addView(list) }
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, dpUi(420)))
+        fun render() {
+            list.removeAllViews()
+            names.forEachIndexed { index, name ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(dpUi(8), dpUi(6), dpUi(8), dpUi(6))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (name == selectedSatellite) 0xFFEDE5FA.toInt() else android.graphics.Color.WHITE)
+                        cornerRadius = dpUi(12).toFloat(); setStroke(dpUi(1), 0xFFE6E1EF.toInt())
+                    }
+                }
+                val info = TextView(this).apply {
+                    text = "$name\n${allChannels.count { it.satellite == name }} قناة"
+                    textSize = 13f; setTextColor(0xFF29243A.toInt()); gravity = android.view.Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, dpUi(52), 1f)
+                    setOnClickListener { selectedSatellite = name; spinnerSatellites.setSelection(satelliteOptions.indexOf(name).coerceAtLeast(0)); applyFilters(); render() }
+                }
+                fun small(text: String, action: () -> Unit) = Button(this).apply {
+                    this.text = text; textSize = 11f; isAllCaps = false
+                    layoutParams = LinearLayout.LayoutParams(dpUi(42), dpUi(42)).apply { marginStart = dpUi(3) }
+                    setOnClickListener { action() }
+                }
+                row.addView(info)
+                row.addView(small("↑") { if (index > 0) { Collections.swap(names, index, index - 1); render() } })
+                row.addView(small("↓") { if (index < names.lastIndex) { Collections.swap(names, index, index + 1); render() } })
+                row.addView(small("✎") {
+                    val input = EditText(this@MainActivity).apply { setText(name); textDirection = View.TEXT_DIRECTION_RTL; selectAll() }
+                    AlertDialog.Builder(this@MainActivity).setTitle("تعديل اسم القمر").setView(input)
+                        .setPositiveButton("حفظ") { _, _ ->
+                            val value = SunplusCodec.cleanDisplayName(input.text.toString())
+                            if (value.isNotBlank() && value != name) {
+                                pushUndoSnapshot()
+                                allChannels.filter { it.satellite == name }.forEach { it.satellite = value }
+                                names[index] = value
+                                if (selectedSatellite == name) selectedSatellite = value
+                                render()
+                            }
+                        }.setNegativeButton("إلغاء", null).show()
+                })
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpUi(6) })
+            }
+        }
+        render()
+        AlertDialog.Builder(this).setTitle("إدارة الأقمار").setView(panel)
+            .setPositiveButton("حفظ الترتيب") { _, _ ->
+                satelliteOptions.clear(); satelliteOptions.add(SunplusCodec.ALL_SATELLITES); satelliteOptions.addAll(names)
+                satAdapter.notifyDataSetChanged()
+                val selectedIndex = satelliteOptions.indexOf(selectedSatellite).coerceAtLeast(0)
+                spinnerSatellites.setSelection(selectedIndex)
+                applyFilters(); Toast.makeText(this, "تم حفظ ترتيب الأقمار", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun pushUndoSnapshot() {
+        if (allChannels.isEmpty()) return
+        undoStack.addLast(EditSnapshot(allChannels.associate { it.id to it.name }, allChannels.associate { it.id to it.satellite }))
+        while (undoStack.size > 30) undoStack.removeFirst()
+    }
+
+    private fun undoLastEdit() {
+        val snapshot = undoStack.removeLastOrNull()
+        if (snapshot == null) { Toast.makeText(this, "مفيش تعديل سابق للتراجع", Toast.LENGTH_SHORT).show(); return }
+        allChannels.forEach { ch ->
+            snapshot.names[ch.id]?.let { ch.name = it }
+            snapshot.satellites[ch.id]?.let { ch.satellite = it }
+        }
+        applyFilters()
+        Toast.makeText(this, "تم التراجع خطوة واحدة", Toast.LENGTH_SHORT).show()
+    }
+
+    // Channel rows are part of the single outer scroll; no independent paging/scroll container.
+
+    private fun rebuildChannelPositions() {
+        globalOrder.clear()
+        satelliteOrder.clear()
+        val perSatellite = HashMap<String, Int>()
+        allChannels.forEachIndexed { index, channel ->
+            globalOrder[channel.id] = index + 1
+            val next = (perSatellite[channel.satellite] ?: 0) + 1
+            perSatellite[channel.satellite] = next
+            satelliteOrder[channel.id] = next
+        }
+    }
+
+    private fun ensureChannelPageFillsViewport() {
+        if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
+        pageAppendPosted = true
+        recyclerChannels.post {
+            pageAppendPosted = false
+            if (!adapter.hasMoreRows()) return@post
+            val contentBottom = editorScrollView.getChildAt(0)?.height ?: 0
+            val viewportBottom = editorScrollView.height + editorScrollView.scrollY
+            if (contentBottom <= viewportBottom + dpUi(80)) {
+                adapter.appendDisplayedWindow(80)
+                recyclerChannels.post { ensureChannelPageFillsViewport() }
+            }
+        }
+    }
+
+    private fun applyFilters() {
+        // Snapshot the list on the UI thread. The previous implementation copied
+        // allChannels from the worker while load/edit operations could mutate it,
+        // which could throw ConcurrentModificationException and leave the UI at
+        // "جارٍ تحديث القائمة…" forever.
+        val generation = filterGeneration.incrementAndGet()
+        val query = etSearch.text?.toString().orEmpty().trim()
+        val satellite = selectedSatellite
+        val kind = channelKindFilter
+        val arabicOnly = arabicOnlyMode
+        val source = allChannels.toList()
+        tvStats.text = "جارٍ تحديث القائمة…"
+
+        try {
+            filterWorker.execute {
+                try {
+                    val result = ArrayList<ChannelItem>(source.size.coerceAtMost(512))
+                    for ((index, ch) in source.withIndex()) {
+                        if ((index and 31) == 0 && generation != filterGeneration.get()) return@execute
+                        if (satellite != SunplusCodec.ALL_SATELLITES && ch.satellite != satellite) continue
+                        if (kind != "ALL" && ch.channelType != kind) continue
+                        if (arabicOnly && !SunplusCodec.hasArabicLetters(ch.name)) continue
+                        if (query.isNotEmpty() &&
+                            !ch.name.contains(query, ignoreCase = true) &&
+                            !ch.satellite.contains(query, ignoreCase = true)) continue
+                        result.add(ch)
+                    }
+                    runOnUiThread {
+                        if (generation != filterGeneration.get() || isFinishing || isDestroyed) return@runOnUiThread
+                        visibleChannels.clear()
+                        visibleChannels.addAll(result)
+                        tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
+                        adapter.resetDisplayedWindow()
+                        recyclerChannels.post { ensureChannelPageFillsViewport() }
+                        findViewById<FastScrollerView>(R.id.fastScroller).refresh()
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (generation == filterGeneration.get() && !isFinishing && !isDestroyed) {
+                            tvStats.text = "تعذر تحديث القائمة: ${error.message ?: error.javaClass.simpleName}"
+                        }
+                    }
+                }
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            // Never leave the user staring at an endless progress message.
+            tvStats.text = "تعذر بدء تحديث القائمة: حاول إعادة اختيار القسم"
+        }
+    }
+
+    private fun moveChannel(from: Int, to: Int) {
+        if (from < 0 || to < 0 || from >= visibleChannels.size || to >= visibleChannels.size) return
+        val itemFrom = visibleChannels[from]
+        val itemTo = visibleChannels[to]
+        val idxFrom = allChannels.indexOf(itemFrom)
+        val idxTo = allChannels.indexOf(itemTo)
+        if (idxFrom != -1 && idxTo != -1) Collections.swap(allChannels, idxFrom, idxTo)
+        rebuildChannelPositions()
+        Collections.swap(visibleChannels, from, to)
+        adapter.notifyItemMoved(from, to)
+        adapter.notifyItemChanged(from)
+        adapter.notifyItemChanged(to)
+    }
+
+    private fun showTatweelDialog(input: EditText, item: ChannelItem) {
+        val levels = arrayOf("خفيف جداً", "خفيف", "متوسط", "قوي", "قوي جداً")
+        val repeats = intArrayOf(1, 2, 3, 4, 5)
+        AlertDialog.Builder(this)
+            .setTitle("استوديو تطويل الخط")
+            .setItems(levels) { _, which ->
+                val maxBytes = if (item.encodingType == "UTF-16") item.slotSize else maxOf(item.slotSize * 2, 48)
+                val result = SunplusCodec.applyTatweel(input.text.toString(), repeats[which], maxBytes)
+                input.setText(result)
+                input.setSelection(input.text.length)
+                Toast.makeText(this, "تم تطبيق مستوى ${which + 1} مع مراعاة مساحة الاسم", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("إزالة التطويل") { _, _ ->
+                val plain = input.text.toString().replace("ـ", "")
+                input.setText(plain)
+            }
+            .setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun showMoveToNumberDialog(item: ChannelItem) {
+        if (allChannels.isEmpty()) return
+        val current = allChannels.indexOf(item)
+        val field = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "رقم القناة من 1 إلى ${allChannels.size}"
+            setText((current + 1).coerceAtLeast(1).toString())
+            selectAll()
+        }
+        AlertDialog.Builder(this).setTitle("نقل القناة إلى رقم")
+            .setMessage("سيتم ترتيب القنوات داخل القائمة الكاملة، وليس داخل نتائج البحث فقط.")
+            .setView(field)
+            .setPositiveButton("نقل") { _, _ ->
+                val target = field.text.toString().toIntOrNull()
+                if (target == null || target !in 1..allChannels.size) {
+                    Toast.makeText(this, "اكتب رقماً من 1 إلى ${allChannels.size}", Toast.LENGTH_SHORT).show()
+                } else {
+                    val from = allChannels.indexOf(item)
+                    if (from >= 0) {
+                        val moved = allChannels.removeAt(from)
+                        allChannels.add((target - 1).coerceIn(0, allChannels.size), moved)
+                        applyFilters()
+                        Toast.makeText(this, "تم نقل القناة إلى رقم $target", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun showEditDialog(item: ChannelItem, position: Int) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(44, 24, 44, 12)
+        }
+        val input = EditText(this).apply {
+            setText(ArabicShaper.normalizeAndFixOrder(item.name))
+            hint = "اسم القناة الجديد"
+            textDirection = View.TEXT_DIRECTION_RTL
+            setTextColor(getColor(R.color.text_primary))
+            setHintTextColor(getColor(R.color.text_secondary))
+        }
+        val btnArabize = Button(this).apply {
+            text = "تعريب الاسم"
+            setOnClickListener { input.setText(SunplusCodec.autoArabize(input.text.toString())) }
+        }
+        val btnTatweel = Button(this).apply {
+            text = "استوديو تطويل الاسم"
+            setOnClickListener { bulkTatweel(listOf(item)) { input.setText(item.name) } }
+        }
+        val btnMoveTo = Button(this).apply {
+            text = "نقل القناة إلى رقم محدد"
+            setOnClickListener { showMoveToNumberDialog(item) }
+        }
+        container.addView(btnArabize)
+        container.addView(btnTatweel)
+        container.addView(btnMoveTo)
+
+        container.addView(input, 0)
+
+        AlertDialog.Builder(this)
+            .setTitle("تعديل القناة (${item.satellite} • ${item.slotSize}B • ${ArabicShaper.toHexPreview(item.originalBytes)})")
+            .setView(container)
+            .setPositiveButton("حفظ") { _, _ ->
+                val newName = SunplusCodec.cleanDisplayName(input.text.toString())
+                if (newName.isNotEmpty()) {
+                    pushUndoSnapshot()
+                    item.name = newName
+                    adapter.notifyItemChanged(position)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+}
