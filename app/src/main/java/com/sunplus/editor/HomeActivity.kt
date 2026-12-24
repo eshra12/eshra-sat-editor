@@ -142,13 +142,27 @@ class HomeActivity : AppCompatActivity() {
         card.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         page.addView(label("سيتم إضافة أنواع الرسيفرات الأخرى لاحقًا.", 12f, Color.GRAY, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
-        val admin = TextView(this).apply {
-            text = if (EshraApi.ownerToken(this@HomeActivity).isNullOrBlank()) "⚙  ربط لوحة المالك" else "⚙  لوحة تحكم المالك"
+
+        // Allow an already-active user to redeem a new code before the current subscription expires.
+        val addSubscriptionCode = TextView(this).apply {
+            text = "＋  إضافة كود اشتراك / تجديد"
             textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(45, 105, 125), 16); setPadding(dp(12), dp(15), dp(12), dp(15))
-            setOnClickListener { openOwnerPanel() }
+            background = rounded(Color.rgb(54, 145, 104), 16)
+            setPadding(dp(12), dp(15), dp(12), dp(15))
+            setOnClickListener { showRedeemDialog() }
         }
-        page.addView(admin, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+        page.addView(addSubscriptionCode, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+
+        // Owner controls are shown only on the tablet that already holds the owner token.
+        if (!EshraApi.ownerToken(this@HomeActivity).isNullOrBlank()) {
+            val admin = TextView(this).apply {
+                text = "⚙  لوحة تحكم المالك"
+                textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = rounded(Color.rgb(45, 105, 125), 16); setPadding(dp(12), dp(15), dp(12), dp(15))
+                setOnClickListener { openOwnerPanel() }
+            }
+            page.addView(admin, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+        }
         val trialInfo = label("حالة الترخيص: ${accessStatus.optString("status", "غير معروف")}  •  الأيام المتبقية: ${accessStatus.optInt("days_left", 0)}", 12f, Color.GRAY, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0) }
         page.addView(trialInfo)
         setContentView(scroll)
@@ -166,6 +180,55 @@ class HomeActivity : AppCompatActivity() {
         val retry = Button(this).apply { text = "إعادة المحاولة"; setOnClickListener { recreate() } }
         box.addView(retry)
         setContentView(box)
+    }
+
+    private fun showRedeemDialog() {
+        val code = EditText(this).apply {
+            hint = "أدخل كود الاشتراك الجديد"
+            textSize = 16f
+            isSingleLine = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("إضافة كود اشتراك")
+            .setMessage("يمكنك إدخال كود جديد حتى لو كان اشتراكك الحالي ما زال فعالًا.")
+            .setView(code)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("تفعيل الكود", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val value = code.text.toString().trim()
+                        if (value.isBlank()) {
+                            code.error = "أدخل كود الاشتراك"
+                            return@setOnClickListener
+                        }
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        io.execute {
+                            try {
+                                val request = EshraApi.devicePayload(this@HomeActivity, "redeem")
+                                    .put("code", value)
+                                val result = EshraApi.call(request)
+                                runOnUiThread {
+                                    if (result.optBoolean("success", false)) {
+                                        Toast.makeText(this@HomeActivity, "تم قبول كود الاشتراك", Toast.LENGTH_LONG).show()
+                                        dialog.dismiss()
+                                        recreate()
+                                    } else {
+                                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                                        Toast.makeText(this@HomeActivity, EshraApi.error(result), Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                                    Toast.makeText(this@HomeActivity, e.message ?: "فشل الاتصال", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
+                }
+                dialog.show()
+            }
     }
 
     private fun showActivation(status: JSONObject) {
@@ -194,44 +257,78 @@ class HomeActivity : AppCompatActivity() {
     private fun openOwnerPanel() {
         val token = EshraApi.ownerToken(this)
         if (token.isNullOrBlank()) {
-            val secret = EditText(this).apply { hint = "OWNER_SETUP_SECRET"; inputType = 129 }
-            AlertDialog.Builder(this).setTitle("ربط تابلت المالك").setMessage("أدخل سر الإعداد الذي أضفته في Edge Function Secrets. لا ترسله لأي شخص.")
-                .setView(secret).setNegativeButton("إلغاء", null).setPositiveButton("ربط") { _, _ ->
-                    val value = secret.text.toString()
-                    if (value.isBlank()) return@setPositiveButton
-                    io.execute {
-                        try {
-                            val req = EshraApi.devicePayload(this, "pair_owner").put("setup_secret", value)
-                            val result = EshraApi.call(req)
-                            val newToken = result.optString("owner_token", "")
-                            runOnUiThread {
-                                if (newToken.isNotBlank()) { EshraApi.saveOwnerToken(this, newToken); Toast.makeText(this, "تم ربط لوحة المالك. احتفظ بالرمز بأمان.", Toast.LENGTH_LONG).show(); openOwnerPanel() }
-                                else Toast.makeText(this, EshraApi.error(result), Toast.LENGTH_LONG).show()
-                            }
-                        } catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message ?: "فشل الربط", Toast.LENGTH_LONG).show() } }
-                    }
-                }.show()
-        } else showAdminMenu(token)
+            Toast.makeText(this, "هذه اللوحة مخصصة لجهاز المالك المرتبط فقط", Toast.LENGTH_LONG).show()
+            return
+        }
+        showAdminDashboard(token)
     }
 
-    private fun showAdminMenu(token: String) {
-        val options = arrayOf("عرض الأجهزة", "إنشاء كود تفعيل", "تعطيل كود", "تغيير حالة جهاز", "تجديد اشتراك جهاز", "إرسال رسالة", "إعدادات التحديث")
-        AlertDialog.Builder(this).setTitle("لوحة تحكم ESHRA SAT").setItems(options) { _, which ->
-            when (which) {
-                0 -> adminRequest(token, JSONObject().put("action", "admin_devices"), true)
-                1 -> codeDialog(token)
-                2 -> simpleAdminDialog(token, "تعطيل كود", "code", "admin_disable_code")
-                3 -> statusDialog(token)
-                4 -> renewDialog(token)
-                5 -> messageDialog(token)
-                6 -> updateDialog(token)
+    private fun showAdminDashboard(token: String) {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(28))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(244, 240, 255), Color.rgb(232, 248, 250)))
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
+        page.addView(label("لوحة تحكم ESHRA SAT", 24f, ink, true).apply { gravity = Gravity.END })
+        page.addView(label("إدارة الأجهزة والتراخيص والاشتراكات من مكان واحد", 13f, Color.GRAY, false).apply {
+            gravity = Gravity.END; setPadding(0, dp(5), 0, dp(16))
+        })
+
+        fun section(title: String, description: String, actionLabel: String, click: () -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(Color.WHITE, 18)
+                setPadding(dp(16), dp(15), dp(16), dp(15))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
             }
-        }.setNegativeButton("إغلاق", null).show()
+            card.addView(label(title, 18f, ink, true).apply { gravity = Gravity.END })
+            card.addView(label(description, 12f, Color.GRAY, false).apply {
+                gravity = Gravity.END; setPadding(0, dp(5), 0, dp(10))
+            })
+            val button = TextView(this).apply {
+                text = actionLabel; gravity = Gravity.CENTER; textSize = 14f
+                setTextColor(Color.WHITE); background = rounded(purple, 12)
+                setPadding(dp(12), dp(12), dp(12), dp(12)); setOnClickListener { click() }
+            }
+            card.addView(button)
+            page.addView(card)
+        }
+
+        val output = TextView(this).apply {
+            text = "اختر عملية لعرض نتيجتها هنا."; textSize = 12f; setTextColor(ink)
+            background = rounded(Color.WHITE, 14); setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        section("الأجهزة المسجلة", "عرض معرّفات الأجهزة وحالاتها وآخر اتصال.", "تحديث قائمة الأجهزة") {
+            adminRequest(token, JSONObject().put("action", "admin_devices"), true, output)
+        }
+        section("أكواد التفعيل", "إنشاء كود جديد أو تعطيل كود موجود.", "إنشاء كود تفعيل") { codeDialog(token) }
+        section("تعطيل كود", "إيقاف كود تفعيل لم يعد مطلوبًا.", "تعطيل كود") {
+            simpleAdminDialog(token, "تعطيل كود", "code", "admin_disable_code", output)
+        }
+        section("إدارة حالة جهاز", "تغيير حالة الجهاز إلى trial أو active أو blocked أو expired.", "تغيير الحالة") {
+            statusDialog(token, output)
+        }
+        section("تجديد الاشتراكات", "إضافة مدة اشتراك لجهاز مسجل.", "تجديد اشتراك") { renewDialog(token, output) }
+        section("الرسائل", "إرسال رسالة لكل الأجهزة أو لجهاز محدد.", "إنشاء رسالة") { messageDialog(token, output) }
+        section("التحديثات", "تحديد أحدث إصدار والحد الأدنى وتفعيل التحديث الإجباري.", "إعداد التحديث") { updateDialog(token, output) }
+        page.addView(label("نتائج العمليات", 16f, ink, true).apply {
+            gravity = Gravity.END; setPadding(0, dp(6), 0, dp(8))
+        })
+        page.addView(output, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+        val back = TextView(this).apply {
+            text = "العودة للرئيسية"; gravity = Gravity.CENTER; textSize = 15f
+            setTextColor(Color.WHITE); background = rounded(Color.rgb(65, 70, 85), 14)
+            setPadding(dp(12), dp(14), dp(12), dp(14)); setOnClickListener { buildHome(getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light") }
+        }
+        page.addView(back)
+        setContentView(scroll)
     }
 
-    private fun simpleAdminDialog(token: String, title: String, field: String, action: String) {
+    private fun simpleAdminDialog(token: String, title: String, field: String, action: String, output: TextView? = null) {
         val input = EditText(this).apply { hint = field }
-        AlertDialog.Builder(this).setTitle(title).setView(input).setNegativeButton("إلغاء", null).setPositiveButton("تنفيذ") { _, _ -> adminRequest(token, JSONObject().put("action", action).put(field, input.text.toString().trim()), false) }.show()
+        AlertDialog.Builder(this).setTitle(title).setView(input).setNegativeButton("إلغاء", null).setPositiveButton("تنفيذ") { _, _ -> adminRequest(token, JSONObject().put("action", action).put(field, input.text.toString().trim()), false, output) }.show()
     }
     private fun codeDialog(token: String) {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), 0) }
@@ -240,41 +337,45 @@ class HomeActivity : AppCompatActivity() {
         layout.addView(code); layout.addView(days)
         AlertDialog.Builder(this).setTitle("إنشاء كود تفعيل").setView(layout).setNegativeButton("إلغاء", null).setPositiveButton("إنشاء") { _, _ -> adminRequest(token, JSONObject().put("action", "admin_create_code").put("code", code.text.toString().trim()).put("duration_days", days.text.toString().toIntOrNull() ?: 30), false) }.show()
     }
-    private fun statusDialog(token: String) {
+    private fun statusDialog(token: String, output: TextView? = null) {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), 0) }
         val id = EditText(this).apply { hint = "معرّف الجهاز" }
         val status = EditText(this).apply { hint = "trial أو active أو blocked أو expired" }
         layout.addView(id); layout.addView(status)
-        AlertDialog.Builder(this).setTitle("تغيير حالة جهاز").setView(layout).setNegativeButton("إلغاء", null).setPositiveButton("حفظ") { _, _ -> adminRequest(token, JSONObject().put("action", "admin_device_status").put("device_id", id.text.toString().trim()).put("status", status.text.toString().trim()), false) }.show()
+        AlertDialog.Builder(this).setTitle("تغيير حالة جهاز").setView(layout).setNegativeButton("إلغاء", null).setPositiveButton("حفظ") { _, _ -> adminRequest(token, JSONObject().put("action", "admin_device_status").put("device_id", id.text.toString().trim()).put("status", status.text.toString().trim()), false, output) }.show()
     }
-    private fun renewDialog(token: String) {
+    private fun renewDialog(token: String, output: TextView? = null) {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), 0) }
         val id = EditText(this).apply { hint = "معرّف الجهاز" }; val days = EditText(this).apply { hint = "عدد الأيام"; inputType = 2 }
         layout.addView(id); layout.addView(days)
-        AlertDialog.Builder(this).setTitle("تجديد اشتراك").setView(layout).setNegativeButton("إلغاء", null).setPositiveButton("تجديد") { _, _ -> adminRequest(token, JSONObject().put("action", "admin_renew").put("device_id", id.text.toString().trim()).put("duration_days", days.text.toString().toIntOrNull() ?: 30), false) }.show()
+        AlertDialog.Builder(this).setTitle("تجديد اشتراك").setView(layout).setNegativeButton("إلغاء", null).setPositiveButton("تجديد") { _, _ -> adminRequest(token, JSONObject().put("action", "admin_renew").put("device_id", id.text.toString().trim()).put("duration_days", days.text.toString().toIntOrNull() ?: 30), false, output) }.show()
     }
-    private fun messageDialog(token: String) {
+    private fun messageDialog(token: String, output: TextView? = null) {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), 0) }
         val title = EditText(this).apply { hint = "عنوان الرسالة" }; val body = EditText(this).apply { hint = "نص الرسالة" }; val target = EditText(this).apply { hint = "معرّف جهاز محدد أو اتركه فارغًا للكل" }
         layout.addView(title); layout.addView(body); layout.addView(target)
         AlertDialog.Builder(this).setTitle("إرسال رسالة").setView(layout).setNegativeButton("إلغاء", null).setPositiveButton("إرسال") { _, _ ->
             val payload = JSONObject().put("action", "admin_message").put("title", title.text.toString()).put("message", body.text.toString())
             if (target.text.toString().trim().isNotBlank()) payload.put("target_device", target.text.toString().trim())
-            adminRequest(token, payload, false)
+            adminRequest(token, payload, false, output)
         }.show()
     }
-    private fun updateDialog(token: String) {
+    private fun updateDialog(token: String, output: TextView? = null) {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), 0) }
         val latest = EditText(this).apply { hint = "أحدث إصدار"; setText("5.9.5") }; val minimum = EditText(this).apply { hint = "أقل إصدار مسموح"; setText("5.9.5") }; val url = EditText(this).apply { hint = "رابط تحميل التحديث (اختياري)" }; val msg = EditText(this).apply { hint = "رسالة التحديث" }
         layout.addView(latest); layout.addView(minimum); layout.addView(url); layout.addView(msg)
-        AlertDialog.Builder(this).setTitle("إعدادات التحديث").setView(layout).setNegativeButton("إلغاء", null).setPositiveButton("حفظ") { _, _ -> adminRequest(token, JSONObject().put("action", "admin_update_settings").put("latest_version", latest.text.toString()).put("minimum_version", minimum.text.toString()).put("force_update", true).put("download_url", url.text.toString()).put("update_message", msg.text.toString()), false) }.show()
+        AlertDialog.Builder(this).setTitle("إعدادات التحديث").setView(layout).setNegativeButton("إلغاء", null).setPositiveButton("حفظ") { _, _ -> adminRequest(token, JSONObject().put("action", "admin_update_settings").put("latest_version", latest.text.toString()).put("minimum_version", minimum.text.toString()).put("force_update", true).put("download_url", url.text.toString()).put("update_message", msg.text.toString()), false, output) }.show()
     }
-    private fun adminRequest(token: String, payload: JSONObject, showBody: Boolean) {
+    private fun adminRequest(token: String, payload: JSONObject, showBody: Boolean, output: TextView? = null) {
         io.execute {
             try { val result = EshraApi.call(payload, token); runOnUiThread {
                 val text = if (showBody) result.toString(2) else if (result.has("error")) EshraApi.error(result) else "تم تنفيذ العملية بنجاح\n${result}"
-                AlertDialog.Builder(this).setTitle(if (result.has("error")) "تعذر التنفيذ" else "نتيجة العملية").setMessage(text).setPositiveButton("موافق", null).show()
-            } } catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message ?: "فشل الاتصال", Toast.LENGTH_LONG).show() } }
+                if (output != null) output.text = text
+                else Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+            } } catch (e: Exception) { runOnUiThread {
+                val text = e.message ?: "فشل الاتصال"
+                if (output != null) output.text = text else Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+            } }
         }
     }
 
