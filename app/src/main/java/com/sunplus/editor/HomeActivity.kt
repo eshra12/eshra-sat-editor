@@ -153,6 +153,21 @@ class HomeActivity : AppCompatActivity() {
         }
         page.addView(addSubscriptionCode, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
 
+        if (EshraApi.ownerToken(this@HomeActivity).isNullOrBlank()) {
+            val pair = TextView(this).apply {
+                text = "🔐  ربط جهاز المالك"
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = rounded(Color.rgb(45, 105, 125), 16)
+                setPadding(dp(12), dp(15), dp(12), dp(15))
+                setOnClickListener { showOwnerPairDialog() }
+            }
+            page.addView(pair, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(18)
+            })
+        }
+
         // Owner controls are shown only on the tablet that already holds the owner token.
         if (!EshraApi.ownerToken(this@HomeActivity).isNullOrBlank()) {
             val admin = TextView(this).apply {
@@ -252,6 +267,71 @@ class HomeActivity : AppCompatActivity() {
         } }
         box.addView(activate, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         setContentView(box)
+    }
+
+    private fun showOwnerPairDialog() {
+        val secret = EditText(this).apply {
+            hint = "رمز الربط السري"
+            isSingleLine = true
+            textSize = 16f
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("ربط جهاز المالك")
+            .setMessage("أدخل رمز الربط الذي أعددته في إعدادات السيرفر.")
+            .setView(secret)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("ربط", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val value = secret.text.toString()
+                        if (value.isBlank()) {
+                            secret.error = "أدخل رمز الربط"
+                            return@setOnClickListener
+                        }
+
+                        val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        button.isEnabled = false
+
+                        io.execute {
+                            try {
+                                val result = EshraApi.pairOwner(this@HomeActivity, value)
+                                runOnUiThread {
+                                    if (result.optString("owner_token").isNotBlank()) {
+                                        dialog.dismiss()
+                                        Toast.makeText(
+                                            this@HomeActivity,
+                                            "تم ربط جهاز المالك بنجاح",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        recreate()
+                                    } else {
+                                        button.isEnabled = true
+                                        Toast.makeText(
+                                            this@HomeActivity,
+                                            EshraApi.error(result),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    button.isEnabled = true
+                                    Toast.makeText(
+                                        this@HomeActivity,
+                                        e.message ?: "فشل الاتصال",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+                }
+                dialog.show()
+            }
     }
 
     private fun openOwnerPanel() {

@@ -24,6 +24,17 @@ object EshraApi {
     fun ownerToken(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("owner_token", null)
     fun saveOwnerToken(context: Context, token: String) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("owner_token", token).apply() }
 
+    fun pairOwner(context: Context, setupSecret: String): JSONObject {
+        val request = devicePayload(context, "pair_owner")
+            .put("setup_secret", setupSecret)
+        val result = call(request)
+        val token = result.optString("owner_token", "")
+        if (result.optBoolean("success") && token.isNotBlank()) {
+            saveOwnerToken(context, token)
+        }
+        return result
+    }
+
     fun call(payload: JSONObject, bearer: String? = null): JSONObject {
         val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
