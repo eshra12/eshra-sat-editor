@@ -1391,9 +1391,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun ensureChannelPageFillsViewport() {}
-
-    private fun ensureChannelPageFillsViewport() {
+private fun ensureChannelPageFillsViewport() {
         if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
         if (!adapter.hasMoreRows()) return
         pageAppendPosted = true
