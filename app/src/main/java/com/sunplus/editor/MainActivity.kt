@@ -9,6 +9,8 @@ import java.net.URL
 import java.net.URLEncoder
 import org.json.JSONObject
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -33,7 +35,7 @@ import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -53,13 +55,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spinnerSatellites: Spinner
     private lateinit var btnTheme: Button
     private val worker = Executors.newSingleThreadExecutor()
-    // Latest-request-wins filtering: at most one running job and one queued job.
-    // Discarding stale queued work prevents rapid TV/Radio taps from building a backlog.
+    // Single serial worker. Keep submitted requests queued: silently discarding the
+    // newest request can leave the UI permanently showing “updating list”.
     private val filterWorker = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue<Runnable>(1),
-        ThreadPoolExecutor.DiscardOldestPolicy()
+        LinkedBlockingQueue<Runnable>(),
+        ThreadPoolExecutor.AbortPolicy()
     )
+    // Coalesce rapid search/filter changes before taking the channel snapshot.
+    private val filterHandler = Handler(Looper.getMainLooper())
+    private var pendingFilterRunnable: Runnable? = null
     private val filterGeneration = AtomicInteger(0)
     private val translationCache by lazy { getSharedPreferences("translation_cache", Context.MODE_PRIVATE) }
 
@@ -1182,6 +1187,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFilters() {
+        // Debounce repeated typing/taps. Previously each keystroke immediately
+        // copied the entire channel list on the UI thread, which could freeze
+        // large channel files and flood the worker with obsolete requests.
+        pendingFilterRunnable?.let(filterHandler::removeCallbacks)
+        val request = Runnable { applyFiltersNow() }
+        pendingFilterRunnable = request
+        filterHandler.postDelayed(request, 120L)
+    }
+
+    private fun applyFiltersNow() {
         // Snapshot the list on the UI thread. The previous implementation copied
         // allChannels from the worker while load/edit operations could mutate it,
         // which could throw ConcurrentModificationException and leave the UI at
