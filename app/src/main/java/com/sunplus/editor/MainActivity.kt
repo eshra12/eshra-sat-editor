@@ -1177,18 +1177,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFilters() {
-        // Snapshot the list on the UI thread. The previous implementation copied
-        // allChannels from the worker while load/edit operations could mutate it,
-        // which could throw ConcurrentModificationException and leave the UI at
-        // "جارٍ تحديث القائمة…" forever.
         val generation = filterGeneration.incrementAndGet()
         val query = etSearch.text?.toString().orEmpty().trim()
         val satellite = selectedSatellite
         val kind = channelKindFilter
         val arabicOnly = arabicOnlyMode
-        val source = allChannels.toList()
-        tvStats.text = "جارٍ تحديث القائمة…"
 
+        if (query.isEmpty()) {
+            val fastList = ArrayList<ChannelItem>(allChannels.size.coerceAtMost(512))
+            val filterSat = satellite != SunplusCodec.ALL_SATELLITES
+            val filterKind = kind != "ALL"
+            for (ch in allChannels) {
+                if (filterSat && ch.satellite != satellite) continue
+                if (filterKind && ch.channelType != kind) continue
+                if (arabicOnly && !SunplusCodec.hasArabicLetters(ch.name)) continue
+                fastList.add(ch)
+            }
+            visibleChannels.clear()
+            visibleChannels.addAll(fastList)
+            tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
+            adapter.resetDisplayedWindow()
+            recyclerChannels.scrollToPosition(0)
+            recyclerChannels.post { ensureChannelPageFillsViewport() }
+            return
+        }
+
+        val queryLower = query.lowercase(Locale.ROOT)
+        val source = allChannels.toList()
         try {
             filterWorker.execute {
                 try {
@@ -1198,36 +1213,22 @@ class MainActivity : AppCompatActivity() {
                         if (satellite != SunplusCodec.ALL_SATELLITES && ch.satellite != satellite) continue
                         if (kind != "ALL" && ch.channelType != kind) continue
                         if (arabicOnly && !SunplusCodec.hasArabicLetters(ch.name)) continue
-                        if (query.isNotEmpty() &&
-                            !ch.name.contains(query, ignoreCase = true) &&
-                            !ch.satellite.contains(query, ignoreCase = true)) continue
+                        if (!ch.name.lowercase(Locale.ROOT).contains(queryLower) &&
+                            !ch.satellite.lowercase(Locale.ROOT).contains(queryLower)) continue
                         result.add(ch)
                     }
                     runOnUiThread {
                         if (generation != filterGeneration.get() || isFinishing || isDestroyed) return@runOnUiThread
-                        try {
-                            visibleChannels.clear()
-                            visibleChannels.addAll(result)
-                            adapter.resetDisplayedWindow()
-                            findViewById<FastScrollerView>(R.id.fastScroller).refresh()
-                            tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
-                        } catch (uiError: Exception) {
-                            // Avoid an uncaught UI-thread exception/crash during list refresh.
-                            runCatching { adapter.notifyDataSetChanged() }
-                            tvStats.text = "تم تحديث البيانات، تعذر تحديث العرض: ${uiError.message ?: uiError.javaClass.simpleName}"
-                        }
+                        visibleChannels.clear()
+                        visibleChannels.addAll(result)
+                        tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
+                        adapter.resetDisplayedWindow()
+                        recyclerChannels.post { ensureChannelPageFillsViewport() }
                     }
-                } catch (error: Exception) {
-                    runOnUiThread {
-                        if (generation == filterGeneration.get() && !isFinishing && !isDestroyed) {
-                            tvStats.text = "تعذر تحديث القائمة: ${error.message ?: error.javaClass.simpleName}"
-                        }
-                    }
+                } catch (_: Exception) {
                 }
             }
-        } catch (error: java.util.concurrent.RejectedExecutionException) {
-            // Never leave the user staring at an endless progress message.
-            tvStats.text = "تعذر بدء تحديث القائمة: حاول إعادة اختيار القسم"
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
         }
     }
 
