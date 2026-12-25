@@ -595,18 +595,9 @@ class MainActivity : AppCompatActivity() {
     private fun buildToolsGrid() {
         val grid = findViewById<android.widget.GridLayout>(R.id.toolsGrid)
         grid.columnCount = 2
+        // Keep only the requested Arabic tatweel tool in the tools panel.
         val tools = listOf(
-            Triple("مطابقة ملف آخر", "⇄", 4),
-            Triple("التعريب التلقائي", "ع", 8),
-            Triple("إلغاء كل المحددات", "☆", 9),
-            Triple("ترتيب حسب التصنيفات", "☷", 6),
-            Triple("تنظيف الأسماء", "✓", 0),
-            Triple("إزالة التطويل", "×", 1),
-            Triple("كشف القنوات المكررة", "▦", 3),
-            Triple("التطويل العربي وتوحيد الأطوال", "↔", 2),
-            Triple("ترتيب حسب قائمة الأقمار", "↕", 7),
-            Triple("إدارة الأقمار وترتيبها", "◉", 12),
-            Triple("معاينة مثل شاشة الرسيفر", "▣", 5)
+            Triple("التطويل العربي", "ـ", 2)
         )
         tools.forEach { (title, symbol, action) ->
             val row = LinearLayout(this).apply {
@@ -1092,15 +1083,16 @@ class MainActivity : AppCompatActivity() {
     private fun showGroupActions() {
         val selected = allChannels.filter { selectedChannelIds.contains(it.id) && it.editable }
         if (selected.isEmpty()) { Toast.makeText(this, "حدد القنوات أولاً", Toast.LENGTH_SHORT).show(); return }
-        val actions = arrayOf("تنظيف الأسماء", "إزالة التطويل", "تطويل المجموعة", "التعريب التلقائي", "إلغاء التحديد")
+        val actions = arrayOf("نقل المجموعة إلى رقم محدد", "تنظيف الأسماء", "إزالة التطويل", "تطويل المجموعة", "التعريب التلقائي", "إلغاء التحديد")
         AlertDialog.Builder(this).setTitle("إجراءات ${selected.size} قناة محددة")
             .setItems(actions) { dialog, which ->
                 when (which) {
-                    0 -> selected.forEach { it.name = SunplusCodec.cleanDisplayName(it.name) }
-                    1 -> selected.forEach { it.name = it.name.replace("ـ", "") }
-                    2 -> { dialog.dismiss(); bulkTatweel(selected); return@setItems }
-                    3 -> selected.forEach { it.name = SunplusCodec.autoArabize(it.name) }
-                    4 -> selectedChannelIds.clear()
+                    0 -> { dialog.dismiss(); showMoveGroupToNumberDialog(selected); return@setItems }
+                    1 -> selected.forEach { it.name = SunplusCodec.cleanDisplayName(it.name) }
+                    2 -> selected.forEach { it.name = it.name.replace("ـ", "") }
+                    3 -> { dialog.dismiss(); bulkTatweel(selected); return@setItems }
+                    4 -> selected.forEach { it.name = SunplusCodec.autoArabize(it.name) }
+                    5 -> selectedChannelIds.clear()
                 }
                 adapter.notifyDataSetChanged(); updateSelectionStatus(); applyFilters()
                 Toast.makeText(this, "تم تنفيذ الإجراء على المجموعة المحددة", Toast.LENGTH_SHORT).show()
@@ -1276,6 +1268,39 @@ class MainActivity : AppCompatActivity() {
                 input.setText(plain)
             }
             .setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun showMoveGroupToNumberDialog(selected: List<ChannelItem>) {
+        val chosen = selected.filter { it.editable }.distinctBy { it.id }
+        if (chosen.isEmpty()) return
+        val currentFirst = allChannels.indexOf(chosen.minByOrNull { allChannels.indexOf(it) })
+        val field = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "موضع بداية المجموعة (1-${allChannels.size})"
+            setText((currentFirst + 1).coerceAtLeast(1).toString())
+            selectAll()
+        }
+        AlertDialog.Builder(this).setTitle("نقل ${chosen.size} قناة معاً")
+            .setMessage("سيتم الحفاظ على ترتيب القنوات المحددة ونقلها كمجموعة إلى الموضع الذي تختاره.")
+            .setView(field)
+            .setPositiveButton("نقل المجموعة") { _, _ ->
+                val target = field.text.toString().toIntOrNull()
+                if (target == null || target !in 1..allChannels.size) {
+                    Toast.makeText(this, "اكتب رقماً من 1 إلى ${allChannels.size}", Toast.LENGTH_SHORT).show()
+                } else {
+                    pushUndoSnapshot()
+                    val selectedIds = chosen.map { it.id }.toSet()
+                    val orderedGroup = allChannels.filter { selectedIds.contains(it.id) }
+                    val targetIndex = (target - 1).coerceIn(0, allChannels.size)
+                    allChannels.removeAll { selectedIds.contains(it.id) }
+                    val insertAt = targetIndex.coerceIn(0, allChannels.size)
+                    allChannels.addAll(insertAt, orderedGroup)
+                    selectedChannelIds.clear()
+                    rebuildChannelPositions()
+                    applyFilters()
+                    Toast.makeText(this, "تم نقل ${orderedGroup.size} قناة كمجموعة", Toast.LENGTH_LONG).show()
+                }
+            }.setNegativeButton("إلغاء", null).show()
     }
 
     private fun showMoveToNumberDialog(item: ChannelItem) {
