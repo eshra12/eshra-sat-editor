@@ -1392,4 +1392,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureChannelPageFillsViewport() {}
+
+    private fun ensureChannelPageFillsViewport() {
+        if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
+        if (!adapter.hasMoreRows()) return
+        pageAppendPosted = true
+        recyclerChannels.post {
+            pageAppendPosted = false
+            if (!adapter.hasMoreRows()) return@post
+            val child = editorScrollView.getChildAt(0) ?: return@post
+            val bottomGap = child.height - (editorScrollView.scrollY + editorScrollView.height)
+            if (bottomGap <= dpUi(900)) {
+                adapter.appendDisplayedWindow(60)
+                if (adapter.hasMoreRows() && child.height - (editorScrollView.scrollY + editorScrollView.height) <= dpUi(500)) {
+                    ensureChannelPageFillsViewport()
+                }
+            }
+        }
+    }
 }
