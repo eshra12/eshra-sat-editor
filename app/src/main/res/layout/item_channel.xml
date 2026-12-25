@@ -3,10 +3,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="6dp"
+    android:layout_marginBottom="8dp"
     app:cardBackgroundColor="@color/surface_card"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="0dp"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="2dp"
     app:strokeColor="@color/stroke_subtle"
     app:strokeWidth="1dp">
 
@@ -15,7 +15,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="10dp">
+        android:padding="13dp">
 
         <CheckBox
             android:id="@+id/checkSelectChannel"
@@ -30,7 +30,7 @@
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:text="↑"
-            android:textSize="16sp"
+            android:textSize="17sp"
             android:textColor="@color/text_primary"
             android:padding="0dp"
             android:insetTop="0dp"
@@ -44,42 +44,45 @@
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:text="↓"
-            android:textSize="16sp"
+            android:textSize="17sp"
             android:textColor="@color/text_primary"
             android:padding="0dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             app:backgroundTint="@color/surface_card_alt"
             app:cornerRadius="10dp"
-            android:layout_marginEnd="4dp" />
+            android:layout_marginEnd="6dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnMoveTo"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:text="رقم"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:textColor="@color/text_primary"
             android:paddingHorizontal="7dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             app:backgroundTint="@color/surface_card_alt"
             app:cornerRadius="10dp"
-            android:layout_marginEnd="4dp" />
+            android:layout_marginEnd="5dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnEdit"
-            android:layout_width="38dp"
+            android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:text="✎"
-            android:textSize="16sp"
+            android:textSize="17sp"
             android:textColor="@color/text_primary"
-            android:padding="0dp"
+            app:icon="@drawable/ic_edit_small"
+            app:iconTint="@color/text_primary"
+            app:iconPadding="4dp"
+            android:paddingHorizontal="10dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             app:backgroundTint="@color/surface_card_alt"
             app:cornerRadius="10dp"
-            android:layout_marginEnd="8dp" />
+            android:layout_marginEnd="10dp" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -87,7 +90,7 @@
             android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="end"
-            android:layout_marginEnd="8dp">
+            android:layout_marginEnd="10dp">
 
             <TextView
                 android:id="@+id/tvName"
@@ -95,7 +98,7 @@
                 android:layout_height="wrap_content"
                 android:text="Channel Name"
                 android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textSize="17sp"
                 android:textStyle="bold"
                 android:textDirection="anyRtl"
                 android:gravity="end"
@@ -108,19 +111,18 @@
                 android:layout_height="wrap_content"
                 android:text="Nilesat • 0x0000 • 32B • UTF-16"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:gravity="end"
                 android:paddingTop="2dp" />
         </LinearLayout>
 
         <LinearLayout
-            android:layout_width="62dp"
+            android:layout_width="64dp"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:gravity="center"
             android:padding="4dp"
             android:background="@drawable/bg_badge_index">
-
             <TextView
                 android:id="@+id/tvSatelliteIndex"
                 android:layout_width="match_parent"
@@ -130,7 +132,6 @@
                 android:textColor="@color/accent_cyan"
                 android:textStyle="bold"
                 android:textSize="12sp" />
-
             <TextView
                 android:id="@+id/tvGlobalIndex"
                 android:layout_width="match_parent"

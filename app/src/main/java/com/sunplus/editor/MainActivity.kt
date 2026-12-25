@@ -32,15 +32,12 @@ import java.util.Collections
 import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity() {
-    private var pageAppendPosted = false
-    private var lastFilterFileKey: String = ""
-    private var lastFilterQuery: String = ""
-    private var forceScrollTopOnNextFilter: Boolean = false
-
 
     private lateinit var tvStatus: TextView
     private lateinit var tvStats: TextView
@@ -56,20 +53,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spinnerSatellites: Spinner
     private lateinit var btnTheme: Button
     private val worker = Executors.newSingleThreadExecutor()
-    // Single background worker. Keep queued requests instead of silently discarding
-    // the newest filter request (which could leave the progress label stuck).
-    private val filterWorker = Executors.newSingleThreadExecutor()
+    // Latest-request-wins filtering: at most one running job and one queued job.
+    // Discarding stale queued work prevents rapid TV/Radio taps from building a backlog.
+    private val filterWorker = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue<Runnable>(1),
+        ThreadPoolExecutor.DiscardOldestPolicy()
+    )
     private val filterGeneration = AtomicInteger(0)
     private val translationCache by lazy { getSharedPreferences("translation_cache", Context.MODE_PRIVATE) }
 
     private var rawFileBytes: ByteArray? = null
     private var pendingExportBytes: ByteArray? = null
     private val allChannels = mutableListOf<ChannelItem>()
-    private var cachedTvChannels: List<ChannelItem> = emptyList()
-    private var cachedRadioChannels: List<ChannelItem> = emptyList()
-    private var cachedArabicIds: HashSet<Int> = hashSetOf()
-    private val channelsBySat = HashMap<String, ArrayList<ChannelItem>>()
-
     private val visibleChannels = mutableListOf<ChannelItem>()
     private val satelliteOptions = mutableListOf(SunplusCodec.ALL_SATELLITES)
     private val selectedChannelIds = linkedSetOf<Int>()
@@ -394,35 +390,32 @@ class MainActivity : AppCompatActivity() {
                 }
                 require(bytes != null && bytes.isNotEmpty()) { "الملف فارغ أو تعذرت قراءته" }
                 val parsed = SunplusCodec.scanChannels(bytes)
-                val tvList = ArrayList<ChannelItem>(parsed.size / 2)
-                val radioList = ArrayList<ChannelItem>(parsed.size / 8)
-                val arabicSet = HashSet<Int>(parsed.size / 2)
-                val satMap = HashMap<String, ArrayList<ChannelItem>>()
-                for (ch in parsed) {
-                    if (ch.channelType == "TV") tvList.add(ch)
-                    else if (ch.channelType == "RADIO") radioList.add(ch)
-                    if (SunplusCodec.hasArabicLetters(ch.name)) arabicSet.add(ch.id)
-                    satMap.getOrPut(ch.satellite) { ArrayList() }.add(ch)
-                }
-
                 require(parsed.isNotEmpty()) { "لم يتم العثور على قنوات مدعومة في الملف" }
+                // Prepare metadata away from the UI thread. This used to run synchronously
+                // after opening and could freeze the redesigned tools/table screen.
+                val globalPositions = HashMap<Int, Int>(parsed.size)
+                val satellitePositions = HashMap<Int, Int>(parsed.size)
+                val perSatellite = HashMap<String, Int>()
+                parsed.forEachIndexed { index, channel ->
+                    channel.originalSatellite = channel.satellite
+                    globalPositions[channel.id] = index + 1
+                    val next = (perSatellite[channel.satellite] ?: 0) + 1
+                    perSatellite[channel.satellite] = next
+                    satellitePositions[channel.id] = next
+                }
                 val sats = parsed.asSequence().map { it.satellite }.distinct().sorted().toList()
                 val report = SunplusCodec.lastScanReport
 
                 runOnUiThread {
                     try {
                         rawFileBytes = bytes
-                        forceScrollTopOnNextFilter = true
-                        cachedTvChannels = tvList
-                        cachedRadioChannels = radioList
-                        cachedArabicIds = arabicSet
-                        channelsBySat.clear()
-                        channelsBySat.putAll(satMap)
                         allChannels.clear()
                         allChannels.addAll(parsed)
-                        rebuildChannelPositions()
+                        globalOrder.clear()
+                        globalOrder.putAll(globalPositions)
+                        satelliteOrder.clear()
+                        satelliteOrder.putAll(satellitePositions)
                         selectedChannelIds.clear()
-                        allChannels.forEach { it.originalSatellite = it.satellite }
                         satelliteOptions.clear()
                         satelliteOptions.add(SunplusCodec.ALL_SATELLITES)
                         satelliteOptions.addAll(sats)
@@ -586,7 +579,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 rebuildChannelPositions()
                 applyFilters()
-                                tvStatus.text = "تم تطبيق الترتيب التلقائي — راجع القائمة قبل الحفظ"
+                recyclerChannels.scrollToPosition(0)
+                tvStatus.text = "تم تطبيق الترتيب التلقائي — راجع القائمة قبل الحفظ"
                 Toast.makeText(this, "تم ترتيب ${allChannels.size} قناة. احفظ الملف لتثبيت الترتيب.", Toast.LENGTH_LONG).show()
             }
             .setNegativeButton("إلغاء", null)
@@ -1032,13 +1026,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun sortByCategory() {
         allChannels.sortWith(compareBy<ChannelItem>({ when (it.channelType) { "TV" -> 0; "RADIO" -> 1; else -> 2 } }, { it.name.lowercase(Locale.ROOT) }))
-        applyFilters();         tvStatus.text = "تم الترتيب حسب التصنيف — راجع القائمة قبل الحفظ"
+        applyFilters(); recyclerChannels.scrollToPosition(0)
+        tvStatus.text = "تم الترتيب حسب التصنيف — راجع القائمة قبل الحفظ"
     }
 
     private fun sortBySatelliteList() {
         val order = satelliteOptions.drop(1).withIndex().associate { it.value to it.index }
         allChannels.sortWith(compareBy<ChannelItem>({ order[it.satellite] ?: Int.MAX_VALUE }, { it.name.lowercase(Locale.ROOT) }))
-        applyFilters();         tvStatus.text = "تم الترتيب حسب قائمة الأقمار — راجع القائمة قبل الحفظ"
+        applyFilters(); recyclerChannels.scrollToPosition(0)
+        tvStatus.text = "تم الترتيب حسب قائمة الأقمار — راجع القائمة قبل الحفظ"
     }
 
     private fun bulkArabize() {
@@ -1201,60 +1197,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFilters() {
+        // Snapshot the list on the UI thread. The previous implementation copied
+        // allChannels from the worker while load/edit operations could mutate it,
+        // which could throw ConcurrentModificationException and leave the UI at
+        // "جارٍ تحديث القائمة…" forever.
         val generation = filterGeneration.incrementAndGet()
         val query = etSearch.text?.toString().orEmpty().trim()
         val satellite = selectedSatellite
         val kind = channelKindFilter
         val arabicOnly = arabicOnlyMode
-
-        val fileKey = "${rawFileBytes?.size ?: 0}:${allChannels.size}:${allChannels.firstOrNull()?.id ?: 0}"
-        val shouldScrollTop = forceScrollTopOnNextFilter ||
-            fileKey != lastFilterFileKey ||
-            (query.isNotEmpty() && query != lastFilterQuery)
-        forceScrollTopOnNextFilter = false
-        lastFilterFileKey = fileKey
-        lastFilterQuery = query
-
-        val prevScrollY = if (!shouldScrollTop && ::editorScrollView.isInitialized) editorScrollView.scrollY else 0
-        val prevDisplayed = if (!shouldScrollTop && ::adapter.isInitialized) adapter.itemCount else 0
-
-        if (query.isEmpty()) {
-            val baseList: List<ChannelItem> = when {
-                satellite == SunplusCodec.ALL_SATELLITES && kind == "ALL" -> allChannels
-                satellite == SunplusCodec.ALL_SATELLITES && kind == "TV" -> cachedTvChannels
-                satellite == SunplusCodec.ALL_SATELLITES && kind == "RADIO" -> cachedRadioChannels
-                satellite != SunplusCodec.ALL_SATELLITES && kind == "ALL" ->
-                    channelsBySat[satellite] ?: allChannels.filter { it.satellite == satellite }
-                else -> {
-                    val satList = channelsBySat[satellite] ?: allChannels.filter { it.satellite == satellite }
-                    satList.filter { it.channelType == kind }
-                }
-            }
-
-            val finalList = if (!arabicOnly) {
-                baseList
-            } else {
-                baseList.filter { cachedArabicIds.contains(it.id) || SunplusCodec.hasArabicLetters(it.name) }
-            }
-
-            visibleChannels.clear()
-            visibleChannels.addAll(finalList)
-            tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
-            adapter.resetDisplayedWindow()
-            recyclerChannels.post { ensureChannelPageFillsViewport() }
-            
-            recyclerChannels.post {
-                if (::editorScrollView.isInitialized) {
-                    if (shouldScrollTop) editorScrollView.scrollTo(0, 0)
-                    else editorScrollView.scrollTo(0, prevScrollY)
-                }
-                ensureChannelPageFillsViewport()
-            }
-            return
-        }
-
-        val queryLower = query.lowercase(Locale.ROOT)
         val source = allChannels.toList()
+        tvStats.text = "جارٍ تحديث القائمة…"
+
         try {
             filterWorker.execute {
                 try {
@@ -1263,9 +1217,10 @@ class MainActivity : AppCompatActivity() {
                         if ((index and 31) == 0 && generation != filterGeneration.get()) return@execute
                         if (satellite != SunplusCodec.ALL_SATELLITES && ch.satellite != satellite) continue
                         if (kind != "ALL" && ch.channelType != kind) continue
-                        if (arabicOnly && !cachedArabicIds.contains(ch.id) && !SunplusCodec.hasArabicLetters(ch.name)) continue
-                        if (!ch.name.lowercase(Locale.ROOT).contains(queryLower) &&
-                            !ch.satellite.lowercase(Locale.ROOT).contains(queryLower)) continue
+                        if (arabicOnly && !SunplusCodec.hasArabicLetters(ch.name)) continue
+                        if (query.isNotEmpty() &&
+                            !ch.name.contains(query, ignoreCase = true) &&
+                            !ch.satellite.contains(query, ignoreCase = true)) continue
                         result.add(ch)
                     }
                     runOnUiThread {
@@ -1274,16 +1229,19 @@ class MainActivity : AppCompatActivity() {
                         visibleChannels.addAll(result)
                         tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
                         adapter.resetDisplayedWindow()
-            recyclerChannels.post { ensureChannelPageFillsViewport() }
-                        recyclerChannels.post {
-                            if (shouldScrollTop && ::editorScrollView.isInitialized) editorScrollView.scrollTo(0, 0)
-                            ensureChannelPageFillsViewport()
+                        findViewById<FastScrollerView>(R.id.fastScroller).refresh()
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (generation == filterGeneration.get() && !isFinishing && !isDestroyed) {
+                            tvStats.text = "تعذر تحديث القائمة: ${error.message ?: error.javaClass.simpleName}"
                         }
                     }
-                } catch (_: Exception) {
                 }
             }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            // Never leave the user staring at an endless progress message.
+            tvStats.text = "تعذر بدء تحديث القائمة: حاول إعادة اختيار القسم"
         }
     }
 
@@ -1391,21 +1349,5 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("إلغاء", null)
             .show()
-    }
-
-    private fun ensureChannelPageFillsViewport() {
-        if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
-        if (!adapter.hasMoreRows()) return
-        pageAppendPosted = true
-        recyclerChannels.post {
-            pageAppendPosted = false
-            if (!adapter.hasMoreRows()) return@post
-            val child = editorScrollView.getChildAt(0) ?: return@post
-            val viewportBottom = editorScrollView.scrollY + editorScrollView.height
-            val remainingHeight = child.height - viewportBottom
-            if (remainingHeight <= dpUi(2200) || visibleChannels.size <= 240) {
-                adapter.appendDisplayedWindow(400)
-            }
-        }
     }
 }
