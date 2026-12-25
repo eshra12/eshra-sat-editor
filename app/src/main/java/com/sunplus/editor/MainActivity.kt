@@ -45,7 +45,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvChannelCountBadge: TextView
     private lateinit var tvSatCountBadge: TextView
     private lateinit var recyclerChannels: RecyclerView
-    private lateinit var editorScrollView: LinearLayout
     private var addingChannelRows = false
     private var pageAppendPosted = false
     private var suppressSatelliteCallback = false
@@ -99,7 +98,8 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("theme", passedTheme).apply()
             intent.removeExtra("appearance_theme") // Prevent recreate() from restoring the old home-screen choice.
         }
-        val savedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"
+        val savedTheme = "light"
+        getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("theme", "light").apply()
         val nightMode = if (savedTheme == "dark") AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
         // Select the concrete resource theme before Activity creation, then synchronize
         // AppCompat's night configuration so values-night resources are actually applied.
@@ -177,14 +177,12 @@ class MainActivity : AppCompatActivity() {
         recyclerChannels.setHasFixedSize(false)
         recyclerChannels.setItemViewCacheSize(12)
         recyclerChannels.itemAnimator = null
-        recyclerChannels.isNestedScrollingEnabled = true
+        recyclerChannels.isNestedScrollingEnabled = false
         recyclerChannels.layoutAnimation = null
         recyclerChannels.adapter = adapter
 
-        // RecyclerView owns vertical scrolling now. The former NestedScrollView
-        // measured the channel table as one huge child and caused stalls on file
-        // open and during TV/Radio/satellite filtering.
-        editorScrollView = findViewById(R.id.editorScroll)
+        // NestedScrollView owns the whole-page scroll. RecyclerView nested scrolling
+        // is disabled so the tools, satellite picker, and channel table move together.
         findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
 
         // Keep startup rendering static and lightweight on low-memory devices.
@@ -193,8 +191,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null && intent.getBooleanExtra("pick_file_on_start", false)) {
             btnOpen.post { openFileLauncher.launch(arrayOf("*/*")) }
         }
-        updateThemeButton(savedTheme)
-        btnTheme.setOnClickListener { toggleTheme() }
+        btnTheme.visibility = View.GONE
         val undoButton = com.google.android.material.button.MaterialButton(this).apply {
             text = "↶ تراجع خطوة"; textSize = 12f; isAllCaps = false
             setOnClickListener { undoLastEdit() }
@@ -276,8 +273,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applySystemBars(theme: String) {
-        val dark = theme == "dark"
-        val barColor = getColor(R.color.bg_dark)
+        val dark = false
+        val barColor = getColor(R.color.bg_light)
         window.statusBarColor = barColor
         window.navigationBarColor = barColor
         if (android.os.Build.VERSION.SDK_INT >= 26) {
