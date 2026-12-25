@@ -30,19 +30,16 @@ class ChannelAdapter(
     override fun getItemId(position: Int): Long = items[position].id.toLong()
 
     fun resetDisplayedWindow() {
-        displayedCount = minOf(items.size, pageSize)
+        displayedCount = items.size
         notifyDataSetChanged()
     }
 
     fun appendDisplayedWindow(step: Int = pageSize): Boolean {
-        if (displayedCount >= items.size) return false
-        val oldCount = displayedCount
-        displayedCount = (displayedCount + step.coerceAtLeast(1)).coerceAtMost(items.size)
-        notifyItemRangeInserted(oldCount, displayedCount - oldCount)
-        return displayedCount < items.size
+        displayedCount = items.size
+        return false
     }
 
-    fun hasMoreRows(): Boolean = displayedCount < items.size
+    fun hasMoreRows(): Boolean = false
 
     class ChannelVH(view: View) : RecyclerView.ViewHolder(view) {
         val tvSatelliteIndex: TextView = view.findViewById(R.id.tvSatelliteIndex)
@@ -119,5 +116,5 @@ class ChannelAdapter(
 
     fun resetAnimations() {}
 
-    override fun getItemCount(): Int = displayedCount
+    override fun getItemCount(): Int = items.size
 }

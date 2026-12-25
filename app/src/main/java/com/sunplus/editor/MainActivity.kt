@@ -1241,12 +1241,7 @@ class MainActivity : AppCompatActivity() {
             visibleChannels.addAll(finalList)
             tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
             adapter.resetDisplayedWindow()
-            if (!shouldScrollTop && prevDisplayed > 25) {
-                val targetRows = minOf(visibleChannels.size, prevDisplayed)
-                while (adapter.itemCount < targetRows && adapter.appendDisplayedWindow(40)) {
-                    // expand window to preserve scroll position
-                }
-            }
+            
             recyclerChannels.post {
                 if (::editorScrollView.isInitialized) {
                     if (shouldScrollTop) editorScrollView.scrollTo(0, 0)
@@ -1396,21 +1391,5 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun ensureChannelPageFillsViewport() {
-        if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
-        if (!adapter.hasMoreRows()) return
-        pageAppendPosted = true
-        recyclerChannels.post {
-            pageAppendPosted = false
-            if (!adapter.hasMoreRows()) return@post
-            val contentHeight = editorScrollView.getChildAt(0)?.height ?: 0
-            val visibleBottom = editorScrollView.scrollY + editorScrollView.height
-            if (visibleBottom >= contentHeight - dpUi(420)) {
-                adapter.appendDisplayedWindow(40)
-                if (adapter.hasMoreRows() && visibleBottom >= contentHeight - dpUi(120)) {
-                    ensureChannelPageFillsViewport()
-                }
-            }
-        }
-    }
+    private fun ensureChannelPageFillsViewport() {}
 }
