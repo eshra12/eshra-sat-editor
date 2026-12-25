@@ -1337,4 +1337,19 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("إلغاء", null)
             .show()
     }
+
+    private fun ensureChannelPageFillsViewport() {
+        if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
+        pageAppendPosted = true
+        recyclerChannels.post {
+            pageAppendPosted = false
+            if (!adapter.hasMoreRows()) return@post
+            val contentBottom = editorScrollView.getChildAt(0)?.height ?: 0
+            val viewportBottom = editorScrollView.height + editorScrollView.scrollY
+            if (contentBottom <= viewportBottom + dpUi(80)) {
+                adapter.appendDisplayedWindow(80)
+                ensureChannelPageFillsViewport()
+            }
+        }
+    }
 }
