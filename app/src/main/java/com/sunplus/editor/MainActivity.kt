@@ -193,8 +193,8 @@ class MainActivity : AppCompatActivity() {
         editorScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             val child = editorScrollView.getChildAt(0) ?: return@setOnScrollChangeListener
             val remaining = child.height - (scrollY + editorScrollView.height)
-            if (remaining <= dpUi(420) && adapter.hasMoreRows()) {
-                adapter.appendDisplayedWindow(80)
+            if (remaining <= dpUi(900) && adapter.hasMoreRows()) {
+                adapter.appendDisplayedWindow(200)
                 ensureChannelPageFillsViewport()
             }
         }
@@ -1205,7 +1205,7 @@ class MainActivity : AppCompatActivity() {
             val contentBottom = editorScrollView.getChildAt(0)?.height ?: 0
             val viewportBottom = editorScrollView.height + editorScrollView.scrollY
             if (contentBottom <= viewportBottom + dpUi(80)) {
-                adapter.appendDisplayedWindow(80)
+                adapter.appendDisplayedWindow(200)
                 recyclerChannels.post { ensureChannelPageFillsViewport() }
             }
         }

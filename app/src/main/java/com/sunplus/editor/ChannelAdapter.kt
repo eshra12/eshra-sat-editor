@@ -24,7 +24,22 @@ class ChannelAdapter(
     // Exposing every row at once forces NestedScrollView to measure thousands of
     // children in one pass. Keep one continuous page scroll, but add rows lazily.
     private var displayedCount: Int = 0
-    private val pageSize: Int = 80
+    private val pageSize: Int = 200
+
+    // Channel names are shaped for RTL display. Cache the rendered value so
+    // rebinding rows while scrolling or changing filters does not reshape text.
+    private val displayNameCache = LinkedHashMap<String, String>(256, 0.75f, true)
+
+    private fun displayName(raw: String): String {
+        displayNameCache[raw]?.let { return it }
+        val rendered = SunplusCodec.formatForUi(raw)
+        displayNameCache[raw] = rendered
+        if (displayNameCache.size > 1200) {
+            val oldest = displayNameCache.entries.iterator()
+            if (oldest.hasNext()) { oldest.next(); oldest.remove() }
+        }
+        return rendered
+    }
 
     fun resetDisplayedWindow() {
         displayedCount = minOf(items.size, pageSize)
@@ -68,7 +83,7 @@ class ChannelAdapter(
             if (checked) selectedIds.add(item.id) else selectedIds.remove(item.id)
             onSelectionChanged()
         }
-        holder.tvName.text = SunplusCodec.formatForUi(item.name)
+        holder.tvName.text = displayName(item.name)
         holder.tvName.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         holder.tvName.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         holder.tvOffset.text = "${item.satellite} • ${item.channelType} • 0x${item.offset.toString(16).uppercase()} • ${item.slotSize}B • ${item.encodingType}"
