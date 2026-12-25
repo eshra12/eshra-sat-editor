@@ -20,26 +20,11 @@ class ChannelAdapter(
     private val onSelectionChanged: () -> Unit
 ) : RecyclerView.Adapter<ChannelAdapter.ChannelVH>() {
 
-    // The RecyclerView is hosted inside the page's single NestedScrollView.
-    // Exposing every row at once forces NestedScrollView to measure thousands of
-    // children in one pass. Keep one continuous page scroll, but add rows lazily.
-    private var displayedCount: Int = 0
-    private val pageSize: Int = 80
-
+    // All filtered channels are immediately available in the adapter.
+    // RecyclerView reuses row views; no artificial 80-row paging window.
     fun resetDisplayedWindow() {
-        displayedCount = minOf(items.size, pageSize)
         notifyDataSetChanged()
     }
-
-    fun appendDisplayedWindow(step: Int = pageSize): Boolean {
-        if (displayedCount >= items.size) return false
-        val oldCount = displayedCount
-        displayedCount = (displayedCount + step.coerceAtLeast(1)).coerceAtMost(items.size)
-        notifyItemRangeInserted(oldCount, displayedCount - oldCount)
-        return displayedCount < items.size
-    }
-
-    fun hasMoreRows(): Boolean = displayedCount < items.size
 
     class ChannelVH(view: View) : RecyclerView.ViewHolder(view) {
         val tvSatelliteIndex: TextView = view.findViewById(R.id.tvSatelliteIndex)
@@ -99,5 +84,5 @@ class ChannelAdapter(
     fun resetAnimations() {
     }
 
-    override fun getItemCount(): Int = displayedCount
+    override fun getItemCount(): Int = items.size
 }
