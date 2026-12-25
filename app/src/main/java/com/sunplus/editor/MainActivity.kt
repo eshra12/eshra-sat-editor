@@ -190,7 +190,7 @@ class MainActivity : AppCompatActivity() {
         // NestedScrollView otherwise measures/binds every channel at once and can
         // stall the UI with large receiver files while the status says updating.
         findViewById<androidx.core.widget.NestedScrollView>(R.id.mainScrollView).setOnScrollChangeListener { scroll, _, y, _, _ ->
-            val child = scroll.getChildAt(0)
+            val child = (scroll as? androidx.core.widget.NestedScrollView)?.getChildAt(0)
             if (child != null && y + scroll.height >= child.height - dpUi(500) && adapter.hasMoreRows()) {
                 adapter.appendDisplayedWindow(150)
             }
