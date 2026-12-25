@@ -1380,7 +1380,7 @@ class MainActivity : AppCompatActivity() {
             val contentBottom = editorScrollView.getChildAt(0)?.height ?: 0
             val viewportBottom = editorScrollView.height + editorScrollView.scrollY
             if (contentBottom <= viewportBottom + dpUi(80)) {
-                adapter.appendDisplayedWindow(80)
+                adapter.appendDisplayedWindow(25)
                 ensureChannelPageFillsViewport()
             }
         }

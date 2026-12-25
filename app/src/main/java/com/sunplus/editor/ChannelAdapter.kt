@@ -21,7 +21,7 @@ class ChannelAdapter(
 ) : RecyclerView.Adapter<ChannelAdapter.ChannelVH>() {
 
     private var displayedCount: Int = 0
-    private val pageSize: Int = 120
+    private val pageSize: Int = 25
 
     init {
         setHasStableIds(true)
