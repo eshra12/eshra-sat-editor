@@ -61,6 +61,11 @@ class MainActivity : AppCompatActivity() {
     private var rawFileBytes: ByteArray? = null
     private var pendingExportBytes: ByteArray? = null
     private val allChannels = mutableListOf<ChannelItem>()
+    private var cachedTvChannels: List<ChannelItem> = emptyList()
+    private var cachedRadioChannels: List<ChannelItem> = emptyList()
+    private var cachedArabicIds: HashSet<Int> = hashSetOf()
+    private val channelsBySat = HashMap<String, ArrayList<ChannelItem>>()
+
     private val visibleChannels = mutableListOf<ChannelItem>()
     private val satelliteOptions = mutableListOf(SunplusCodec.ALL_SATELLITES)
     private val selectedChannelIds = linkedSetOf<Int>()
@@ -385,6 +390,17 @@ class MainActivity : AppCompatActivity() {
                 }
                 require(bytes != null && bytes.isNotEmpty()) { "الملف فارغ أو تعذرت قراءته" }
                 val parsed = SunplusCodec.scanChannels(bytes)
+                val tvList = ArrayList<ChannelItem>(parsed.size / 2)
+                val radioList = ArrayList<ChannelItem>(parsed.size / 8)
+                val arabicSet = HashSet<Int>(parsed.size / 2)
+                val satMap = HashMap<String, ArrayList<ChannelItem>>()
+                for (ch in parsed) {
+                    if (ch.channelType == "TV") tvList.add(ch)
+                    else if (ch.channelType == "RADIO") radioList.add(ch)
+                    if (SunplusCodec.hasArabicLetters(ch.name)) arabicSet.add(ch.id)
+                    satMap.getOrPut(ch.satellite) { ArrayList() }.add(ch)
+                }
+
                 require(parsed.isNotEmpty()) { "لم يتم العثور على قنوات مدعومة في الملف" }
                 val sats = parsed.asSequence().map { it.satellite }.distinct().sorted().toList()
                 val report = SunplusCodec.lastScanReport
@@ -392,6 +408,11 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     try {
                         rawFileBytes = bytes
+                        cachedTvChannels = tvList
+                        cachedRadioChannels = radioList
+                        cachedArabicIds = arabicSet
+                        channelsBySat.clear()
+                        channelsBySat.putAll(satMap)
                         allChannels.clear()
                         allChannels.addAll(parsed)
                         rebuildChannelPositions()
@@ -1185,21 +1206,32 @@ class MainActivity : AppCompatActivity() {
         val arabicOnly = arabicOnlyMode
 
         if (query.isEmpty()) {
-            val fastList = ArrayList<ChannelItem>(allChannels.size.coerceAtMost(512))
-            val filterSat = satellite != SunplusCodec.ALL_SATELLITES
-            val filterKind = kind != "ALL"
-            for (ch in allChannels) {
-                if (filterSat && ch.satellite != satellite) continue
-                if (filterKind && ch.channelType != kind) continue
-                if (arabicOnly && !SunplusCodec.hasArabicLetters(ch.name)) continue
-                fastList.add(ch)
+            val baseList: List<ChannelItem> = when {
+                satellite == SunplusCodec.ALL_SATELLITES && kind == "ALL" -> allChannels
+                satellite == SunplusCodec.ALL_SATELLITES && kind == "TV" -> cachedTvChannels
+                satellite == SunplusCodec.ALL_SATELLITES && kind == "RADIO" -> cachedRadioChannels
+                satellite != SunplusCodec.ALL_SATELLITES && kind == "ALL" ->
+                    channelsBySat[satellite] ?: allChannels.filter { it.satellite == satellite }
+                else -> {
+                    val satList = channelsBySat[satellite] ?: allChannels.filter { it.satellite == satellite }
+                    satList.filter { it.channelType == kind }
+                }
             }
+
+            val finalList = if (!arabicOnly) {
+                baseList
+            } else {
+                baseList.filter { cachedArabicIds.contains(it.id) || SunplusCodec.hasArabicLetters(it.name) }
+            }
+
             visibleChannels.clear()
-            visibleChannels.addAll(fastList)
+            visibleChannels.addAll(finalList)
             tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
             adapter.resetDisplayedWindow()
-            recyclerChannels.scrollToPosition(0)
-            recyclerChannels.post { ensureChannelPageFillsViewport() }
+            recyclerChannels.post {
+                if (::editorScrollView.isInitialized) editorScrollView.scrollTo(0, 0)
+                ensureChannelPageFillsViewport()
+            }
             return
         }
 
@@ -1213,7 +1245,7 @@ class MainActivity : AppCompatActivity() {
                         if ((index and 31) == 0 && generation != filterGeneration.get()) return@execute
                         if (satellite != SunplusCodec.ALL_SATELLITES && ch.satellite != satellite) continue
                         if (kind != "ALL" && ch.channelType != kind) continue
-                        if (arabicOnly && !SunplusCodec.hasArabicLetters(ch.name)) continue
+                        if (arabicOnly && !cachedArabicIds.contains(ch.id) && !SunplusCodec.hasArabicLetters(ch.name)) continue
                         if (!ch.name.lowercase(Locale.ROOT).contains(queryLower) &&
                             !ch.satellite.lowercase(Locale.ROOT).contains(queryLower)) continue
                         result.add(ch)
