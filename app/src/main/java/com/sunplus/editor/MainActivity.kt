@@ -32,8 +32,6 @@ import java.util.Collections
 import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.Executors
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -53,13 +51,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spinnerSatellites: Spinner
     private lateinit var btnTheme: Button
     private val worker = Executors.newSingleThreadExecutor()
-    // Latest-request-wins filtering: at most one running job and one queued job.
-    // Discarding stale queued work prevents rapid TV/Radio taps from building a backlog.
-    private val filterWorker = ThreadPoolExecutor(
-        1, 1, 0L, TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue<Runnable>(1),
-        ThreadPoolExecutor.DiscardOldestPolicy()
-    )
+    // Single background worker. Keep queued requests instead of silently discarding
+    // the newest filter request (which could leave the progress label stuck).
+    private val filterWorker = Executors.newSingleThreadExecutor()
     private val filterGeneration = AtomicInteger(0)
     private val translationCache by lazy { getSharedPreferences("translation_cache", Context.MODE_PRIVATE) }
 
@@ -1211,11 +1205,17 @@ class MainActivity : AppCompatActivity() {
                     }
                     runOnUiThread {
                         if (generation != filterGeneration.get() || isFinishing || isDestroyed) return@runOnUiThread
-                        visibleChannels.clear()
-                        visibleChannels.addAll(result)
-                        tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
-                        adapter.resetDisplayedWindow()
-                        findViewById<FastScrollerView>(R.id.fastScroller).refresh()
+                        try {
+                            visibleChannels.clear()
+                            visibleChannels.addAll(result)
+                            adapter.resetDisplayedWindow()
+                            findViewById<FastScrollerView>(R.id.fastScroller).refresh()
+                            tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
+                        } catch (uiError: Exception) {
+                            // Avoid an uncaught UI-thread exception/crash during list refresh.
+                            runCatching { adapter.notifyDataSetChanged() }
+                            tvStats.text = "تم تحديث البيانات، تعذر تحديث العرض: ${uiError.message ?: uiError.javaClass.simpleName}"
+                        }
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
