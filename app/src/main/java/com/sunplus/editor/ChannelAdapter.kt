@@ -44,6 +44,13 @@ class ChannelAdapter(
 
     fun hasMoreRows(): Boolean = displayedCount < items.size
 
+    fun showAllRemaining() {
+        if (displayedCount >= items.size) return
+        val oldCount = displayedCount
+        displayedCount = items.size
+        notifyItemRangeInserted(oldCount, displayedCount - oldCount)
+    }
+
     class ChannelVH(view: View) : RecyclerView.ViewHolder(view) {
         val tvSatelliteIndex: TextView = view.findViewById(R.id.tvSatelliteIndex)
         val tvGlobalIndex: TextView = view.findViewById(R.id.tvGlobalIndex)

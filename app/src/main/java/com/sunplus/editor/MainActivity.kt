@@ -1241,7 +1241,7 @@ class MainActivity : AppCompatActivity() {
             visibleChannels.addAll(finalList)
             tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
             adapter.resetDisplayedWindow()
-            recyclerChannels.postDelayed({ ensureChannelPageFillsViewport() }, 120)
+            recyclerChannels.post { ensureChannelPageFillsViewport() }
             
             recyclerChannels.post {
                 if (::editorScrollView.isInitialized) {
@@ -1274,6 +1274,7 @@ class MainActivity : AppCompatActivity() {
                         visibleChannels.addAll(result)
                         tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
                         adapter.resetDisplayedWindow()
+            recyclerChannels.post { ensureChannelPageFillsViewport() }
                         recyclerChannels.post {
                             if (shouldScrollTop && ::editorScrollView.isInitialized) editorScrollView.scrollTo(0, 0)
                             ensureChannelPageFillsViewport()
@@ -1400,12 +1401,10 @@ class MainActivity : AppCompatActivity() {
             pageAppendPosted = false
             if (!adapter.hasMoreRows()) return@post
             val child = editorScrollView.getChildAt(0) ?: return@post
-            val bottomGap = child.height - (editorScrollView.scrollY + editorScrollView.height)
-            if (bottomGap <= dpUi(1800) || child.height <= editorScrollView.height + dpUi(200)) {
-                adapter.appendDisplayedWindow(250)
-                if (adapter.hasMoreRows()) {
-                    recyclerChannels.postDelayed({ ensureChannelPageFillsViewport() }, 60)
-                }
+            val viewportBottom = editorScrollView.scrollY + editorScrollView.height
+            val remainingHeight = child.height - viewportBottom
+            if (remainingHeight <= dpUi(2200) || visibleChannels.size <= 240) {
+                adapter.appendDisplayedWindow(400)
             }
         }
     }
