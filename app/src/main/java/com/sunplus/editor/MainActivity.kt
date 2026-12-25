@@ -33,7 +33,7 @@ import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -53,12 +53,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spinnerSatellites: Spinner
     private lateinit var btnTheme: Button
     private val worker = Executors.newSingleThreadExecutor()
-    // Latest-request-wins filtering: at most one running job and one queued job.
-    // Discarding stale queued work prevents rapid TV/Radio taps from building a backlog.
+    // Serial filtering worker. Keep queued requests rather than silently discarding
+    // them: a discarded newest refresh can leave the UI stuck on its progress label.
+    // Each task checks filterGeneration and exits quickly when it becomes stale.
     private val filterWorker = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue<Runnable>(1),
-        ThreadPoolExecutor.DiscardOldestPolicy()
+        LinkedBlockingQueue<Runnable>()
     )
     private val filterGeneration = AtomicInteger(0)
     private val translationCache by lazy { getSharedPreferences("translation_cache", Context.MODE_PRIVATE) }
