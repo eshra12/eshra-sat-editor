@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity() {
+    private var pageAppendPosted = false
 
     private lateinit var tvStatus: TextView
     private lateinit var tvStats: TextView
