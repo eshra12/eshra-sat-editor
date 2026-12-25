@@ -34,7 +34,7 @@ class ChannelAdapter(
         notifyDataSetChanged()
     }
 
-    fun appendDisplayedWindow(step: Int = pageSize): Boolean {
+    fun appendDisplayedWindow(step: Int = 250): Boolean {
         if (displayedCount >= items.size) return false
         val oldCount = displayedCount
         displayedCount = (displayedCount + step.coerceAtLeast(1)).coerceAtMost(items.size)

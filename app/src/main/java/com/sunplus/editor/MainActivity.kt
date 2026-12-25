@@ -1241,6 +1241,7 @@ class MainActivity : AppCompatActivity() {
             visibleChannels.addAll(finalList)
             tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
             adapter.resetDisplayedWindow()
+            recyclerChannels.postDelayed({ ensureChannelPageFillsViewport() }, 120)
             
             recyclerChannels.post {
                 if (::editorScrollView.isInitialized) {
@@ -1404,6 +1405,24 @@ private fun ensureChannelPageFillsViewport() {
                 adapter.appendDisplayedWindow(60)
                 if (adapter.hasMoreRows() && child.height - (editorScrollView.scrollY + editorScrollView.height) <= dpUi(500)) {
                     ensureChannelPageFillsViewport()
+                }
+            }
+        }
+    }
+
+    private fun ensureChannelPageFillsViewport() {
+        if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
+        if (!adapter.hasMoreRows()) return
+        pageAppendPosted = true
+        recyclerChannels.post {
+            pageAppendPosted = false
+            if (!adapter.hasMoreRows()) return@post
+            val child = editorScrollView.getChildAt(0) ?: return@post
+            val bottomGap = child.height - (editorScrollView.scrollY + editorScrollView.height)
+            if (bottomGap <= dpUi(1800) || child.height <= editorScrollView.height + dpUi(200)) {
+                adapter.appendDisplayedWindow(250)
+                if (adapter.hasMoreRows()) {
+                    recyclerChannels.postDelayed({ ensureChannelPageFillsViewport() }, 60)
                 }
             }
         }
