@@ -37,6 +37,10 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity() {
     private var pageAppendPosted = false
+    private var lastFilterFileKey: String = ""
+    private var lastFilterQuery: String = ""
+    private var forceScrollTopOnNextFilter: Boolean = false
+
 
     private lateinit var tvStatus: TextView
     private lateinit var tvStats: TextView
@@ -408,6 +412,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     try {
                         rawFileBytes = bytes
+                        forceScrollTopOnNextFilter = true
                         cachedTvChannels = tvList
                         cachedRadioChannels = radioList
                         cachedArabicIds = arabicSet
@@ -581,8 +586,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 rebuildChannelPositions()
                 applyFilters()
-                recyclerChannels.scrollToPosition(0)
-                tvStatus.text = "تم تطبيق الترتيب التلقائي — راجع القائمة قبل الحفظ"
+                                tvStatus.text = "تم تطبيق الترتيب التلقائي — راجع القائمة قبل الحفظ"
                 Toast.makeText(this, "تم ترتيب ${allChannels.size} قناة. احفظ الملف لتثبيت الترتيب.", Toast.LENGTH_LONG).show()
             }
             .setNegativeButton("إلغاء", null)
@@ -1028,15 +1032,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun sortByCategory() {
         allChannels.sortWith(compareBy<ChannelItem>({ when (it.channelType) { "TV" -> 0; "RADIO" -> 1; else -> 2 } }, { it.name.lowercase(Locale.ROOT) }))
-        applyFilters(); recyclerChannels.scrollToPosition(0)
-        tvStatus.text = "تم الترتيب حسب التصنيف — راجع القائمة قبل الحفظ"
+        applyFilters();         tvStatus.text = "تم الترتيب حسب التصنيف — راجع القائمة قبل الحفظ"
     }
 
     private fun sortBySatelliteList() {
         val order = satelliteOptions.drop(1).withIndex().associate { it.value to it.index }
         allChannels.sortWith(compareBy<ChannelItem>({ order[it.satellite] ?: Int.MAX_VALUE }, { it.name.lowercase(Locale.ROOT) }))
-        applyFilters(); recyclerChannels.scrollToPosition(0)
-        tvStatus.text = "تم الترتيب حسب قائمة الأقمار — راجع القائمة قبل الحفظ"
+        applyFilters();         tvStatus.text = "تم الترتيب حسب قائمة الأقمار — راجع القائمة قبل الحفظ"
     }
 
     private fun bulkArabize() {
@@ -1205,6 +1207,17 @@ class MainActivity : AppCompatActivity() {
         val kind = channelKindFilter
         val arabicOnly = arabicOnlyMode
 
+        val fileKey = "${rawFileBytes?.size ?: 0}:${allChannels.size}:${allChannels.firstOrNull()?.id ?: 0}"
+        val shouldScrollTop = forceScrollTopOnNextFilter ||
+            fileKey != lastFilterFileKey ||
+            (query.isNotEmpty() && query != lastFilterQuery)
+        forceScrollTopOnNextFilter = false
+        lastFilterFileKey = fileKey
+        lastFilterQuery = query
+
+        val prevScrollY = if (!shouldScrollTop && ::editorScrollView.isInitialized) editorScrollView.scrollY else 0
+        val prevDisplayed = if (!shouldScrollTop && ::adapter.isInitialized) adapter.itemCount else 0
+
         if (query.isEmpty()) {
             val baseList: List<ChannelItem> = when {
                 satellite == SunplusCodec.ALL_SATELLITES && kind == "ALL" -> allChannels
@@ -1228,8 +1241,17 @@ class MainActivity : AppCompatActivity() {
             visibleChannels.addAll(finalList)
             tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
             adapter.resetDisplayedWindow()
+            if (!shouldScrollTop && prevDisplayed > 25) {
+                val targetRows = minOf(visibleChannels.size, prevDisplayed)
+                while (adapter.itemCount < targetRows && adapter.appendDisplayedWindow(25)) {
+                    // expand window to preserve scroll position
+                }
+            }
             recyclerChannels.post {
-                if (::editorScrollView.isInitialized) editorScrollView.scrollTo(0, 0)
+                if (::editorScrollView.isInitialized) {
+                    if (shouldScrollTop) editorScrollView.scrollTo(0, 0)
+                    else editorScrollView.scrollTo(0, prevScrollY)
+                }
                 ensureChannelPageFillsViewport()
             }
             return
@@ -1256,7 +1278,10 @@ class MainActivity : AppCompatActivity() {
                         visibleChannels.addAll(result)
                         tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
                         adapter.resetDisplayedWindow()
-                        recyclerChannels.post { ensureChannelPageFillsViewport() }
+                        recyclerChannels.post {
+                            if (shouldScrollTop && ::editorScrollView.isInitialized) editorScrollView.scrollTo(0, 0)
+                            ensureChannelPageFillsViewport()
+                        }
                     }
                 } catch (_: Exception) {
                 }
