@@ -182,27 +182,33 @@ class MainActivity : AppCompatActivity() {
         recyclerChannels.setHasFixedSize(false)
         recyclerChannels.setItemViewCacheSize(12)
         recyclerChannels.itemAnimator = null
-        recyclerChannels.isNestedScrollingEnabled = false
+        recyclerChannels.isNestedScrollingEnabled = true
         recyclerChannels.layoutAnimation = null
         recyclerChannels.adapter = adapter
 
-        // Render channel rows in bounded batches. A wrap-content RecyclerView inside
-        // NestedScrollView otherwise measures/binds every channel at once and can
-        // stall the UI with large receiver files while the status says updating.
-        findViewById<androidx.core.widget.NestedScrollView>(R.id.mainScrollView).setOnScrollChangeListener { scroll, _, y, _, _ ->
-            val child = (scroll as? androidx.core.widget.NestedScrollView)?.getChildAt(0)
-            if (child != null && y + scroll.height >= child.height - dpUi(500) && adapter.hasMoreRows()) {
-                adapter.appendDisplayedWindow(150)
+        // The channel list is now the only scrolling region. Append rows in batches
+        // as the user reaches the end, keeping the header and satellite selector fixed.
+        recyclerChannels.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 0) {
+                    val lm = rv.layoutManager as? LinearLayoutManager ?: return
+                    val last = lm.findLastVisibleItemPosition()
+                    if (last >= adapter.itemCount - 25 && adapter.hasMoreRows()) {
+                        adapter.appendDisplayedWindow(150)
+                    }
+                }
             }
-        }
-
-        // NestedScrollView owns the whole-page scroll. RecyclerView nested scrolling
-        // is disabled so the tools, satellite picker, and channel table move together.
+        })
         findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
 
         // Keep startup rendering static and lightweight on low-memory devices.
 
         btnOpen.setOnClickListener { openFileLauncher.launch(arrayOf("*/*")) }
+        findViewById<View>(R.id.btnOpenIcon).setOnClickListener { openFileLauncher.launch(arrayOf("*/*")) }
+        findViewById<View>(R.id.btnSaveIcon).setOnClickListener { showPreSaveDialog() }
+        findViewById<View>(R.id.btnExportIcon).setOnClickListener { showPreSaveDialog() }
+        findViewById<View>(R.id.btnSettingsIcon).setOnClickListener { showToolsHub() }
+        findViewById<View>(R.id.btnUndoIcon).setOnClickListener { undoLastEdit() }
         if (savedInstanceState == null && intent.getBooleanExtra("pick_file_on_start", false)) {
             btnOpen.post { openFileLauncher.launch(arrayOf("*/*")) }
         }
@@ -1197,32 +1203,45 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFilters() {
-        // The parsed file contains around 1,189 records. Filtering this compact
-        // dataset synchronously avoids a worker/UI hand-off that could leave the
-        // status stuck forever when callbacks are delayed or discarded.
-        try {
-            val query = etSearch.text?.toString().orEmpty().trim()
-            val satellite = selectedSatellite
-            val kind = channelKindFilter
-            val arabicOnly = arabicOnlyMode
+        // Keep the outer NestedScrollView as the sole scrolling surface. Filtering
+        // is done off the UI thread so TV/Radio and satellite changes stay snappy.
+        // Snapshot inputs on the UI thread; discard obsolete filter requests.
+        val generation = filterGeneration.incrementAndGet()
+        val source = allChannels.toList()
+        val query = etSearch.text?.toString().orEmpty().trim()
+        val satellite = selectedSatellite
+        val kind = channelKindFilter
+        val arabicOnly = arabicOnlyMode
 
-            val result = allChannels.filter { ch ->
-                (satellite == SunplusCodec.ALL_SATELLITES || ch.satellite == satellite) &&
-                (kind == "ALL" || ch.channelType == kind) &&
-                (!arabicOnly || SunplusCodec.hasArabicLetters(ch.name)) &&
-                (query.isEmpty() || ch.name.contains(query, ignoreCase = true) ||
-                    ch.satellite.contains(query, ignoreCase = true))
+        filterWorker.execute {
+            try {
+                val result = ArrayList<ChannelItem>(source.size)
+                for ((index, channel) in source.withIndex()) {
+                    if ((index and 63) == 0 && generation != filterGeneration.get()) return@execute
+                    if (satellite != SunplusCodec.ALL_SATELLITES && channel.satellite != satellite) continue
+                    if (kind != "ALL" && channel.channelType != kind) continue
+                    if (arabicOnly && !SunplusCodec.hasArabicLetters(channel.name)) continue
+                    if (query.isNotEmpty() &&
+                        !channel.name.contains(query, ignoreCase = true) &&
+                        !channel.satellite.contains(query, ignoreCase = true)) continue
+                    result.add(channel)
+                }
+                runOnUiThread {
+                    if (generation != filterGeneration.get() || isFinishing || isDestroyed) return@runOnUiThread
+                    visibleChannels.clear()
+                    visibleChannels.addAll(result)
+                    tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
+                    adapter.resetDisplayedWindow()
+                    recyclerChannels.scrollToPosition(0)
+                    findViewById<FastScrollerView>(R.id.fastScroller).refresh()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (generation != filterGeneration.get() || isFinishing || isDestroyed) return@runOnUiThread
+                    tvStats.text = "تعذر تحديث القائمة: ${error.message ?: error.javaClass.simpleName}"
+                    android.util.Log.e("ESHRA_SAT", "applyFilters failed", error)
+                }
             }
-
-            visibleChannels.clear()
-            visibleChannels.addAll(result)
-            tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
-            adapter.resetDisplayedWindow()
-            recyclerChannels.scrollToPosition(0)
-            findViewById<FastScrollerView>(R.id.fastScroller).refresh()
-        } catch (error: Exception) {
-            tvStats.text = "تعذر تحديث القائمة: ${error.message ?: error.javaClass.simpleName}"
-            android.util.Log.e("ESHRA_SAT", "applyFilters failed", error)
         }
     }
 
