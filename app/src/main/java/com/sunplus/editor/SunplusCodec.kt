@@ -29,11 +29,6 @@ object SunplusCodec {
     private const val TRANSPONDER_SIZE = 36
     private const val CHANNEL_NAME_SIZE = 42
 
-    // Resolve charsets once rather than performing a registry lookup for every
-    // channel while parsing a receiver database.
-    private val DVB_ARABIC_CHARSET: Charset = Charset.forName("ISO-8859-6")
-    private val DVB_LATIN_CHARSET: Charset = Charsets.ISO_8859_1
-
     private val commonArabicMap = mapOf(
         "MBC" to "إم بي سي",
         "MBC1" to "إم بي سي 1",
@@ -177,14 +172,9 @@ object SunplusCodec {
             encoding = "ASCII"
             charsetName = "ISO-8859-1"
         }
-        // Decode directly from the original byte array slice: avoid allocating
-        // a temporary ByteArray for every channel name.
-        val charset = if (first == 0x02) DVB_ARABIC_CHARSET else DVB_LATIN_CHARSET
-        val decoded = runCatching {
-            charset.decode(ByteBuffer.wrap(bytes, textStart, end - textStart)).toString()
-        }.getOrElse {
-            DVB_LATIN_CHARSET.decode(ByteBuffer.wrap(bytes, textStart, end - textStart)).toString()
-        }
+        val raw = bytes.copyOfRange(textStart, end)
+        val decoded = runCatching { String(raw, Charset.forName(charsetName)) }
+            .getOrElse { String(raw, Charsets.ISO_8859_1) }
         return ArabicShaper.normalizeAndFixOrder(decoded) to encoding
     }
 

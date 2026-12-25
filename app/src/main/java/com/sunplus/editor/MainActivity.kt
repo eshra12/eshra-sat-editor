@@ -33,7 +33,7 @@ import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -47,18 +47,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var recyclerChannels: RecyclerView
     private lateinit var editorScrollView: androidx.core.widget.NestedScrollView
     private var addingChannelRows = false
+    private var pageAppendPosted = false
     private var suppressSatelliteCallback = false
     private lateinit var etSearch: EditText
     private lateinit var btnFilterClean: Button
     private lateinit var spinnerSatellites: Spinner
     private lateinit var btnTheme: Button
     private val worker = Executors.newSingleThreadExecutor()
-    // Serial filtering worker. Keep queued requests rather than silently discarding
-    // them: a discarded newest refresh can leave the UI stuck on its progress label.
-    // Each task checks filterGeneration and exits quickly when it becomes stale.
+    // Latest-request-wins filtering: at most one running job and one queued job.
+    // Discarding stale queued work prevents rapid TV/Radio taps from building a backlog.
     private val filterWorker = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS,
-        LinkedBlockingQueue<Runnable>()
+        ArrayBlockingQueue<Runnable>(1),
+        ThreadPoolExecutor.DiscardOldestPolicy()
     )
     private val filterGeneration = AtomicInteger(0)
     private val translationCache by lazy { getSharedPreferences("translation_cache", Context.MODE_PRIVATE) }
@@ -174,21 +175,31 @@ class MainActivity : AppCompatActivity() {
 
         recyclerChannels.layoutManager = LinearLayoutManager(this)
         recyclerChannels.setHasFixedSize(false)
-        recyclerChannels.setItemViewCacheSize(6)
+        recyclerChannels.setItemViewCacheSize(12)
         recyclerChannels.itemAnimator = null
         recyclerChannels.isNestedScrollingEnabled = false
         recyclerChannels.layoutAnimation = null
         recyclerChannels.adapter = adapter
 
-        // One continuous page scroll. All channels are exposed immediately;
-        // RecyclerView recycles row views instead of revealing artificial batches.
+        // Keep the unified outer scroll, but always extend the channel window when
+        // the list cannot fill the viewport or the user reaches its end. This fixes
+        // the former 28-row dead end on short screens / first layout passes.
         editorScrollView = findViewById(R.id.editorScroll)
-        findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
 
-        val tvTitle: TextView = findViewById(R.id.tvTitle)
-        tvTitle.alpha = 0f
-        tvTitle.translationY = -16f
-        tvTitle.animate().alpha(1f).translationY(0f).setDuration(320).setInterpolator(DecelerateInterpolator()).start()
+        // One continuous page scroll. The outer NestedScrollView is the only
+        // scrolling surface; channel rows are appended in small pages as the
+        // user approaches the bottom, avoiding a full 1,000+ row measure pass.
+        findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
+        editorScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val child = editorScrollView.getChildAt(0) ?: return@setOnScrollChangeListener
+            val remaining = child.height - (scrollY + editorScrollView.height)
+            if (remaining <= dpUi(420) && adapter.hasMoreRows()) {
+                adapter.appendDisplayedWindow(80)
+                ensureChannelPageFillsViewport()
+            }
+        }
+
+        // Keep startup rendering static and lightweight on low-memory devices.
 
         btnOpen.setOnClickListener { openFileLauncher.launch(arrayOf("*/*")) }
         if (savedInstanceState == null && intent.getBooleanExtra("pick_file_on_start", false)) {
@@ -391,19 +402,9 @@ class MainActivity : AppCompatActivity() {
                 require(bytes != null && bytes.isNotEmpty()) { "الملف فارغ أو تعذرت قراءته" }
                 val parsed = SunplusCodec.scanChannels(bytes)
                 require(parsed.isNotEmpty()) { "لم يتم العثور على قنوات مدعومة في الملف" }
-                // Prepare metadata away from the UI thread. This used to run synchronously
-                // after opening and could freeze the redesigned tools/table screen.
-                val globalPositions = HashMap<Int, Int>(parsed.size)
-                val satellitePositions = HashMap<Int, Int>(parsed.size)
-                val perSatellite = HashMap<String, Int>()
-                parsed.forEachIndexed { index, channel ->
-                    channel.originalSatellite = channel.satellite
-                    globalPositions[channel.id] = index + 1
-                    val next = (perSatellite[channel.satellite] ?: 0) + 1
-                    perSatellite[channel.satellite] = next
-                    satellitePositions[channel.id] = next
-                }
                 val sats = parsed.asSequence().map { it.satellite }.distinct().sorted().toList()
+                // Prepare metadata while parsing is still on the worker thread.
+                parsed.forEach { it.originalSatellite = it.satellite }
                 val report = SunplusCodec.lastScanReport
 
                 runOnUiThread {
@@ -411,11 +412,9 @@ class MainActivity : AppCompatActivity() {
                         rawFileBytes = bytes
                         allChannels.clear()
                         allChannels.addAll(parsed)
-                        globalOrder.clear()
-                        globalOrder.putAll(globalPositions)
-                        satelliteOrder.clear()
-                        satelliteOrder.putAll(satellitePositions)
+                        rebuildChannelPositions()
                         selectedChannelIds.clear()
+                        
                         satelliteOptions.clear()
                         satelliteOptions.add(SunplusCodec.ALL_SATELLITES)
                         satelliteOptions.addAll(sats)
@@ -589,7 +588,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildToolsGrid() {
         val grid = findViewById<android.widget.GridLayout>(R.id.toolsGrid)
-        grid.columnCount = 1
+        grid.columnCount = 2
         val tools = listOf(
             Triple("مطابقة ملف آخر", "⇄", 4),
             Triple("التعريب التلقائي", "ع", 8),
@@ -610,21 +609,21 @@ class MainActivity : AppCompatActivity() {
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 setPadding(dpUi(12), dpUi(9), dpUi(12), dpUi(9))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(android.graphics.Color.WHITE); cornerRadius = dpUi(14).toFloat()
-                    setStroke(dpUi(1), 0xFFE7E3F1.toInt())
+                    setColor(getColor(R.color.surface_card)); cornerRadius = dpUi(14).toFloat()
+                    setStroke(dpUi(1), getColor(R.color.stroke_subtle))
                 }
                 val icon = TextView(this@MainActivity).apply {
                     text = symbol; textSize = 19f; gravity = android.view.Gravity.CENTER
-                    setTextColor(0xFF7950C8.toInt())
-                    background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFF0EAFE.toInt()); cornerRadius = dpUi(11).toFloat() }
+                    setTextColor(getColor(R.color.accent_cyan))
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(getColor(R.color.surface_card_alt)); cornerRadius = dpUi(11).toFloat() }
                 }
                 addView(icon, LinearLayout.LayoutParams(dpUi(40), dpUi(40)))
                 addView(TextView(this@MainActivity).apply {
-                    text = title; textSize = 14f; setTextColor(0xFF29283A.toInt())
+                    text = title; textSize = 13f; setTextColor(getColor(R.color.text_primary))
                     gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.RIGHT
                     setPadding(dpUi(12), 0, dpUi(4), 0)
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(TextView(this@MainActivity).apply { text = "‹"; textSize = 25f; setTextColor(0xFF9A91AA.toInt()) })
+                addView(TextView(this@MainActivity).apply { text = "‹"; textSize = 25f; setTextColor(getColor(R.color.text_secondary)) })
                 isClickable = true; isFocusable = true
                 setOnClickListener {
                     if (allChannels.isEmpty()) { Toast.makeText(this@MainActivity, "افتح ملف قنوات أولاً", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
@@ -640,9 +639,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             grid.addView(row, android.widget.GridLayout.LayoutParams().apply {
-                width = android.widget.GridLayout.LayoutParams.MATCH_PARENT
+                width = 0
                 height = android.widget.GridLayout.LayoutParams.WRAP_CONTENT
-                setMargins(0, dpUi(3), 0, dpUi(3))
+                columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+                setMargins(dpUi(3), dpUi(3), dpUi(3), dpUi(3))
             })
         }
     }
@@ -1196,6 +1196,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun ensureChannelPageFillsViewport() {
+        if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
+        pageAppendPosted = true
+        recyclerChannels.post {
+            pageAppendPosted = false
+            if (!adapter.hasMoreRows()) return@post
+            val contentBottom = editorScrollView.getChildAt(0)?.height ?: 0
+            val viewportBottom = editorScrollView.height + editorScrollView.scrollY
+            if (contentBottom <= viewportBottom + dpUi(80)) {
+                adapter.appendDisplayedWindow(80)
+                recyclerChannels.post { ensureChannelPageFillsViewport() }
+            }
+        }
+    }
+
     private fun applyFilters() {
         // Snapshot the list on the UI thread. The previous implementation copied
         // allChannels from the worker while load/edit operations could mutate it,
@@ -1208,6 +1223,13 @@ class MainActivity : AppCompatActivity() {
         val arabicOnly = arabicOnlyMode
         val source = allChannels.toList()
         tvStats.text = "جارٍ تحديث القائمة…"
+        // Avoid leaving a permanent spinner-like label if the worker is stalled.
+        recyclerChannels.postDelayed({
+            if (generation == filterGeneration.get() && !isFinishing && !isDestroyed &&
+                tvStats.text.toString() == "جارٍ تحديث القائمة…") {
+                tvStats.text = "التحديث متأخر — أعد اختيار القسم"
+            }
+        }, 5000L)
 
         try {
             filterWorker.execute {
@@ -1229,6 +1251,7 @@ class MainActivity : AppCompatActivity() {
                         visibleChannels.addAll(result)
                         tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
                         adapter.resetDisplayedWindow()
+                        recyclerChannels.post { ensureChannelPageFillsViewport() }
                         findViewById<FastScrollerView>(R.id.fastScroller).refresh()
                     }
                 } catch (error: Exception) {

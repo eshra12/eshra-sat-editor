@@ -1,4 +1,4 @@
-ESHRA SAT v5.9.5 — Faster Initial Channel Display + File Open
+ESHRA SAT v6.0.0 — Faster Initial Channel Display + File Open
 
 Based on the user's working v5.9.4 source.
 

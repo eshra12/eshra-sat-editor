@@ -26,6 +26,7 @@
         android:paddingTop="16dp"
         android:paddingBottom="14dp">
 
+        <!-- Brand row: keep title/logo separate from badges to prevent overlap on narrow screens -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -60,51 +61,54 @@
                     android:id="@+id/tvSubtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="محرر قنوات الرسيفر • Sunplus"
+                    android:text="محرر قنوات صن بلص • إصدار 6.0"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
+        </LinearLayout>
 
-            <LinearLayout
+        <!-- File/channel/satellite badges are on their own row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="end|center_vertical"
+            android:layout_marginTop="8dp">
+
+            <TextView
+                android:id="@+id/tvFileSizeBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:background="@drawable/bg_pill_stat"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:text="0 KB"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:layout_marginEnd="4dp" />
 
-                <TextView
-                    android:id="@+id/tvFileSizeBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_pill_stat"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="4dp"
-                    android:text="0 KB"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp"
-                    android:layout_marginEnd="4dp" />
+            <TextView
+                android:id="@+id/tvChannelCountBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_stat"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:text="0 قناة"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp"
+                android:layout_marginEnd="4dp" />
 
-                <TextView
-                    android:id="@+id/tvChannelCountBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_pill_stat"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="4dp"
-                    android:text="0 قناة"
-                    android:textColor="@color/text_primary"
-                    android:textSize="11sp"
-                    android:layout_marginEnd="4dp" />
-
-                <TextView
-                    android:id="@+id/tvSatCountBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_pill_stat"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="4dp"
-                    android:text="0 قمر"
-                    android:textColor="@color/accent_cyan"
-                    android:textSize="11sp" />
-            </LinearLayout>
+            <TextView
+                android:id="@+id/tvSatCountBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_stat"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:text="0 قمر"
+                android:textColor="@color/accent_cyan"
+                android:textSize="11sp" />
         </LinearLayout>
 
         <TextView

@@ -5,8 +5,8 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
     app:cardBackgroundColor="@color/surface_card"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="0dp"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="2dp"
     app:strokeColor="@color/stroke_subtle"
     app:strokeWidth="1dp">
 
@@ -15,7 +15,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="10dp">
+        android:padding="13dp">
 
         <CheckBox
             android:id="@+id/checkSelectChannel"
