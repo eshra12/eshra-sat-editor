@@ -51,7 +51,7 @@
                     android:id="@+id/tvTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Sunplus Channel Editor"
+                    android:text="ESHRA SAT"
                     android:textColor="@color/text_primary"
                     android:textSize="20sp"
                     android:textStyle="bold" />
@@ -60,7 +60,7 @@
                     android:id="@+id/tvSubtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="محرر قنوات صن بلص"
+                    android:text="محرر قنوات الرسيفر • Sunplus"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>

@@ -1,13 +1,13 @@
 <resources>
-    <color name="bg_dark">#F4F6FC</color>
+    <color name="bg_dark">#F3F7FB</color>
     <color name="surface_card">#FFFFFF</color>
-    <color name="surface_card_alt">#EEF1FA</color>
-    <color name="accent_cyan">#6C4CE6</color>
-    <color name="accent_emerald">#16A88A</color>
+    <color name="surface_card_alt">#E8F1F7</color>
+    <color name="accent_cyan">#087FCE</color>
+    <color name="accent_emerald">#00A88F</color>
     <color name="accent_amber">#F2A93B</color>
-    <color name="text_primary">#202943</color>
-    <color name="text_secondary">#71809B</color>
-    <color name="badge_bg">#E9E5FF</color>
-    <color name="stroke_subtle">#DDE3F0</color>
-    <color name="pill_bg">#E9E5FF</color>
+    <color name="text_primary">#102A43</color>
+    <color name="text_secondary">#627D98</color>
+    <color name="badge_bg">#DDF5F2</color>
+    <color name="stroke_subtle">#D5E2EC</color>
+    <color name="pill_bg">#EAF4FA</color>
 </resources>

@@ -15,8 +15,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 class HomeActivity : AppCompatActivity() {
-    private val purple = Color.rgb(126, 76, 207)
-    private val ink = Color.rgb(38, 35, 55)
+    private val purple = Color.rgb(8, 127, 206)
+    private val ink = Color.rgb(16, 42, 67)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val savedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"
@@ -26,21 +26,21 @@ class HomeActivity : AppCompatActivity() {
             else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
         )
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(243, 240, 255)
-        window.navigationBarColor = Color.rgb(239, 248, 255)
+        window.statusBarColor = Color.rgb(243, 247, 251)
+        window.navigationBarColor = Color.rgb(232, 241, 247)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(24))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(244, 240, 255), Color.rgb(232, 248, 250))).apply { cornerRadius = 0f }
+                intArrayOf(Color.rgb(243, 247, 251), Color.rgb(220, 244, 241))).apply { cornerRadius = 0f }
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
 
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
         val logo = TextView(this).apply {
-            text = "✦"; textSize = 27f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            text = "◉"; textSize = 27f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             background = rounded(purple, 18); layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
@@ -71,7 +71,7 @@ class HomeActivity : AppCompatActivity() {
         page.addView(themeRow)
 
         val search = label("⌕  البحث عن تحديث", 14f, purple, true).apply {
-            gravity = Gravity.CENTER; background = rounded(Color.rgb(235, 226, 250), 22)
+            gravity = Gravity.CENTER; background = rounded(Color.rgb(221, 245, 242), 22)
             setPadding(dp(14), dp(11), dp(14), dp(11)); layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = dp(22) }
         }
         page.addView(search)

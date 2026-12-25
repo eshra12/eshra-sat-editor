@@ -4,14 +4,14 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <!-- Receiver signal waves -->
-    <path android:fillColor="#00000000" android:strokeColor="#62E6D2" android:strokeWidth="4.5" android:strokeLineCap="round"
+    <path android:fillColor="#00000000" android:strokeColor="#5EEAD4" android:strokeWidth="4.5" android:strokeLineCap="round"
         android:pathData="M54,16 C65,16 75,21 82,29 M54,27 C62,27 69,30 74,36" />
     <!-- Satellite dish -->
-    <path android:fillColor="#F7F5FF" android:pathData="M18,42 C20,60 35,75 53,77 C61,78 68,75 74,70 L48,44 C39,39 27,38 18,42 Z" />
-    <path android:fillColor="#A98BFF" android:pathData="M25,47 C29,58 39,67 51,70 L62,65 L43,46 C36,43 30,44 25,47 Z" />
+    <path android:fillColor="#F0FDFA" android:pathData="M18,42 C20,60 35,75 53,77 C61,78 68,75 74,70 L48,44 C39,39 27,38 18,42 Z" />
+    <path android:fillColor="#38BDF8" android:pathData="M25,47 C29,58 39,67 51,70 L62,65 L43,46 C36,43 30,44 25,47 Z" />
     <path android:fillColor="#FFFFFF" android:pathData="M45,68 L51,74 L39,89 L33,84 Z" />
-    <path android:fillColor="#62E6D2" android:pathData="M27,88 L54,88 L54,94 L27,94 Z" />
+    <path android:fillColor="#5EEAD4" android:pathData="M27,88 L54,88 L54,94 L27,94 Z" />
     <!-- Channel list badge -->
     <path android:fillColor="#FFFFFF" android:pathData="M64,49 L88,49 Q92,49 92,53 L92,82 Q92,86 88,86 L64,86 Q60,86 60,82 L60,53 Q60,49 64,49 Z" />
-    <path android:fillColor="#5D3DB5" android:pathData="M67,57 L71,57 L71,61 L67,61 Z M75,57 L86,57 L86,61 L75,61 Z M67,66 L71,66 L71,70 L67,70 Z M75,66 L86,66 L86,70 L75,70 Z M67,75 L71,75 L71,79 L67,79 Z M75,75 L86,75 L86,79 L75,79 Z" />
+    <path android:fillColor="#075985" android:pathData="M67,57 L71,57 L71,61 L67,61 Z M75,57 L86,57 L86,61 L75,61 Z M67,66 L71,66 L71,70 L67,70 Z M75,66 L86,66 L86,70 L75,70 Z M67,75 L71,75 L71,79 L67,79 Z M75,75 L86,75 L86,79 L75,79 Z" />
 </vector>

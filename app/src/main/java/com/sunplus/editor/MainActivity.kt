@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
 
         recyclerChannels.layoutManager = LinearLayoutManager(this)
         recyclerChannels.setHasFixedSize(false)
-        recyclerChannels.setItemViewCacheSize(12)
+        recyclerChannels.setItemViewCacheSize(6)
         recyclerChannels.itemAnimator = null
         recyclerChannels.isNestedScrollingEnabled = false
         recyclerChannels.layoutAnimation = null
