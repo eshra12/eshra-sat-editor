@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvChannelCountBadge: TextView
     private lateinit var tvSatCountBadge: TextView
     private lateinit var recyclerChannels: RecyclerView
-    private lateinit var editorScrollView: androidx.core.widget.NestedScrollView
+    private lateinit var editorScrollView: LinearLayout
     private var addingChannelRows = false
     private var pageAppendPosted = false
     private var suppressSatelliteCallback = false
@@ -177,27 +177,15 @@ class MainActivity : AppCompatActivity() {
         recyclerChannels.setHasFixedSize(false)
         recyclerChannels.setItemViewCacheSize(12)
         recyclerChannels.itemAnimator = null
-        recyclerChannels.isNestedScrollingEnabled = false
+        recyclerChannels.isNestedScrollingEnabled = true
         recyclerChannels.layoutAnimation = null
         recyclerChannels.adapter = adapter
 
-        // Keep the unified outer scroll, but always extend the channel window when
-        // the list cannot fill the viewport or the user reaches its end. This fixes
-        // the former 28-row dead end on short screens / first layout passes.
+        // RecyclerView owns vertical scrolling now. The former NestedScrollView
+        // measured the channel table as one huge child and caused stalls on file
+        // open and during TV/Radio/satellite filtering.
         editorScrollView = findViewById(R.id.editorScroll)
-
-        // One continuous page scroll. The outer NestedScrollView is the only
-        // scrolling surface; channel rows are appended in small pages as the
-        // user approaches the bottom, avoiding a full 1,000+ row measure pass.
         findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
-        editorScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            val child = editorScrollView.getChildAt(0) ?: return@setOnScrollChangeListener
-            val remaining = child.height - (scrollY + editorScrollView.height)
-            if (remaining <= dpUi(900) && adapter.hasMoreRows()) {
-                adapter.appendDisplayedWindow(200)
-                ensureChannelPageFillsViewport()
-            }
-        }
 
         // Keep startup rendering static and lightweight on low-memory devices.
 
@@ -1196,21 +1184,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun ensureChannelPageFillsViewport() {
-        if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
-        pageAppendPosted = true
-        recyclerChannels.post {
-            pageAppendPosted = false
-            if (!adapter.hasMoreRows()) return@post
-            val contentBottom = editorScrollView.getChildAt(0)?.height ?: 0
-            val viewportBottom = editorScrollView.height + editorScrollView.scrollY
-            if (contentBottom <= viewportBottom + dpUi(80)) {
-                adapter.appendDisplayedWindow(200)
-                recyclerChannels.post { ensureChannelPageFillsViewport() }
-            }
-        }
-    }
-
     private fun applyFilters() {
         // Snapshot the list on the UI thread. The previous implementation copied
         // allChannels from the worker while load/edit operations could mutate it,
@@ -1251,7 +1224,7 @@ class MainActivity : AppCompatActivity() {
                         visibleChannels.addAll(result)
                         tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
                         adapter.resetDisplayedWindow()
-                        recyclerChannels.post { ensureChannelPageFillsViewport() }
+                        recyclerChannels.scrollToPosition(0)
                         findViewById<FastScrollerView>(R.id.fastScroller).refresh()
                     }
                 } catch (error: Exception) {
