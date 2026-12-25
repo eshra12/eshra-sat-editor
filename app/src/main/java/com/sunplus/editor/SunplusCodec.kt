@@ -6,8 +6,6 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.nio.CharBuffer
 
-// Sunplus DK DB15/DB15S database parser. Records are parsed by their declared
-// counts and fixed record sizes; text scanning is deliberately not used.
 data class ChannelItem(
     val id: Int,
     val offset: Int,
@@ -29,10 +27,9 @@ object SunplusCodec {
     private const val TRANSPONDER_SIZE = 36
     private const val CHANNEL_NAME_SIZE = 42
 
-    // Resolve charsets once rather than performing a registry lookup for every
-    // channel while parsing a receiver database.
-    private val DVB_ARABIC_CHARSET: Charset = Charset.forName("ISO-8859-6")
-    private val DVB_LATIN_CHARSET: Charset = Charsets.ISO_8859_1
+    // كاش للـ Charsets لتجنب بحث Charset.forName آلاف المرات
+    private val charsetIso8859_6: Charset = Charset.forName("ISO-8859-6")
+    private val charsetIso8859_1: Charset = Charsets.ISO_8859_1
 
     private val commonArabicMap = mapOf(
         "MBC" to "إم بي سي",
@@ -54,20 +51,26 @@ object SunplusCodec {
         "AL QAHERA NEWS" to "القاهرة الإخبارية"
     )
 
-    private val noiseWords = setOf(
-        "NEW TP", "DB15S", "TEST", "PROMO", "EUTELSAT", "NILESAT", "NOORSAT", "GULFSAT", "HARMONIC"
-    )
+    private val sortedArabicEntries = commonArabicMap.entries.sortedByDescending { it.key.length }
 
-    data class ScanReport(val total: Int, val tv: Int, val radio: Int, val unknown: Int, val recordSize: Int, val satellites: Int, val transponders: Int)
+    data class ScanReport(
+        val total: Int,
+        val tv: Int,
+        val radio: Int,
+        val unknown: Int,
+        val recordSize: Int,
+        val satellites: Int,
+        val transponders: Int
+    )
     var lastScanReport: ScanReport? = null
 
     private data class SatelliteRecord(val name: String)
-    private data class TransponderRecord(val satelliteIndex: Int)
 
-    /** Reads a Sunplus DK DB15/DB15S file using its header and record tables. */
     fun scanChannels(bytes: ByteArray): List<ChannelItem> {
         require(bytes.size >= HEADER_SIZE) { "الملف أقصر من ترويسة DB15" }
-        require(String(bytes, 0, 4, Charsets.US_ASCII) == "db15") { "صيغة الملف غير مدعومة: الترويسة ليست db15" }
+        require(bytes[0] == 'd'.code.toByte() && bytes[1] == 'b'.code.toByte() && bytes[2] == '1'.code.toByte() && bytes[3] == '5'.code.toByte()) {
+            "صيغة الملف غير مدعومة: الترويسة ليست db15"
+        }
 
         val transponderCount = readU32(bytes, 8)
         val tvCount = readU32(bytes, 12)
@@ -86,28 +89,32 @@ object SunplusCodec {
         val channelBytes = bytes.size - channelBase
         require(channelBytes % totalChannels == 0) { "حجم سجلات القنوات لا يتوافق مع أعداد الترويسة" }
         val channelRecordSize = channelBytes / totalChannels
-        require(channelRecordSize in setOf(92, 96, 100)) { "حجم سجل القناة غير مدعوم: $channelRecordSize بايت" }
-
-        val satellites = ArrayList<SatelliteRecord>(satelliteCount)
-        repeat(satelliteCount) { index ->
-            val off = satelliteBase + index * SATELLITE_SIZE
-            val name = decodeDvbText(bytes, off + 4, 20).ifBlank { "قمر ${index + 1}" }
-            satellites.add(SatelliteRecord(name))
+        require(channelRecordSize == 92 || channelRecordSize == 96 || channelRecordSize == 100) {
+            "حجم سجل القناة غير مدعوم: $channelRecordSize بايت"
         }
 
-        val transponders = ArrayList<TransponderRecord>(transponderCount)
-        repeat(transponderCount) { index ->
-            val off = transponderBaseLong.toInt() + index * TRANSPONDER_SIZE
-            val satIndex = readU16(bytes, off + 20)
-            transponders.add(TransponderRecord(satIndex))
+        val satellites = ArrayList<SatelliteRecord>(satelliteCount)
+        var satOff = satelliteBase
+        for (index in 0 until satelliteCount) {
+            val name = decodeDvbText(bytes, satOff + 4, 20).ifBlank { "قمر ${index + 1}" }
+            satellites.add(SatelliteRecord(name))
+            satOff += SATELLITE_SIZE
+        }
+
+        // قراءة satIndex مباشرة من جدول الترددات بدون تخصيص TransponderRecord objects
+        val tpBase = transponderBaseLong.toInt()
+        val tpSatIndices = IntArray(transponderCount) { index ->
+            readU16(bytes, tpBase + index * TRANSPONDER_SIZE + 20)
         }
 
         val result = ArrayList<ChannelItem>(totalChannels)
         var tvSeen = 0
         var radioSeen = 0
-        repeat(totalChannels) { index ->
-            val recordOff = channelBase + index * channelRecordSize
+        var recordOff = channelBase
+
+        for (index in 0 until totalChannels) {
             val kind = bytes[recordOff + 1].toInt() and 0xFF
+            val isKnownKind = kind == 1 || kind == 2
             val channelType = when (kind) {
                 1 -> { tvSeen++; "TV" }
                 2 -> { radioSeen++; "RADIO" }
@@ -118,8 +125,8 @@ object SunplusCodec {
             val decoded = decodeDvbTextWithEncoding(bytes, fieldOff, CHANNEL_NAME_SIZE)
             val name = decoded.first.ifBlank { "قناة بدون اسم ${index + 1}" }
             val tpIndex = readU16(bytes, recordOff + 44)
-            val satIndex = transponders.getOrNull(tpIndex)?.satelliteIndex ?: -1
-            val satName = satellites.getOrNull(satIndex)?.name ?: "قمر غير معروف"
+            val satIndex = if (tpIndex in tpSatIndices.indices) tpSatIndices[tpIndex] else -1
+            val satName = if (satIndex in satellites.indices) satellites[satIndex].name else "قمر غير معروف"
 
             result.add(
                 ChannelItem(
@@ -129,27 +136,25 @@ object SunplusCodec {
                     name = name,
                     satellite = satName,
                     originalBytes = bytes.copyOfRange(fieldOff, fieldOff + CHANNEL_NAME_SIZE),
-                    encodingType = if (kind == 1 || kind == 2) decoded.second else "UNKNOWN_KIND_$kind",
+                    encodingType = if (isKnownKind) decoded.second else "UNKNOWN_KIND_$kind",
                     originalName = name,
                     channelType = channelType,
-                    editable = kind == 1 || kind == 2
+                    editable = isKnownKind
                 )
             )
+            recordOff += channelRecordSize
         }
+
         val unknown = totalChannels - tvSeen - radioSeen
         lastScanReport = ScanReport(totalChannels, tvSeen, radioSeen, unknown, channelRecordSize, satelliteCount, transponderCount)
-        // Keep every declared channel slot visible, even if a firmware variant uses
-        // an unfamiliar record-kind byte. Unknown records remain read-only and are
-        // copied byte-for-byte during save.
         return result
     }
 
-    /** Retained for callers; satellite names now come only from the satellite table. */
     fun detectSatellites(bytes: ByteArray): List<Pair<Int, String>> {
         if (bytes.size < HEADER_SIZE || String(bytes, 0, 4, Charsets.US_ASCII) != "db15") return emptyList()
         val count = readU32(bytes, 20)
         if (count !in 0..1_000 || HEADER_SIZE + count * SATELLITE_SIZE > bytes.size) return emptyList()
-        return (0 until count).map { i ->
+        return List(count) { i ->
             val off = HEADER_SIZE + i * SATELLITE_SIZE
             off to decodeDvbText(bytes, off + 4, 20)
         }
@@ -158,33 +163,18 @@ object SunplusCodec {
     private fun decodeDvbText(bytes: ByteArray, offset: Int, length: Int): String =
         decodeDvbTextWithEncoding(bytes, offset, length).first
 
-    /** DVB SI text: 0x02 selects ISO-8859-6 Arabic; unprefixed text is Latin. */
     private fun decodeDvbTextWithEncoding(bytes: ByteArray, offset: Int, length: Int): Pair<String, String> {
         val endLimit = offset + length
         var end = offset
         while (end < endLimit && bytes[end].toInt() != 0) end++
         if (end == offset) return "" to "ASCII"
-        val first = bytes[offset].toInt() and 0xFF
-        val textStart: Int
-        val encoding: String
-        val charsetName: String
-        if (first == 0x02) {
-            textStart = offset + 1
-            encoding = "DVB_ISO8859_6"
-            charsetName = "ISO-8859-6"
-        } else {
-            textStart = offset
-            encoding = "ASCII"
-            charsetName = "ISO-8859-1"
-        }
-        // Decode directly from the original byte array slice: avoid allocating
-        // a temporary ByteArray for every channel name.
-        val charset = if (first == 0x02) DVB_ARABIC_CHARSET else DVB_LATIN_CHARSET
-        val decoded = runCatching {
-            charset.decode(ByteBuffer.wrap(bytes, textStart, end - textStart)).toString()
-        }.getOrElse {
-            DVB_LATIN_CHARSET.decode(ByteBuffer.wrap(bytes, textStart, end - textStart)).toString()
-        }
+
+        val isIso6 = (bytes[offset].toInt() and 0xFF) == 0x02
+        val textStart = if (isIso6) offset + 1 else offset
+        val encoding = if (isIso6) "DVB_ISO8859_6" else "ASCII"
+        val charset = if (isIso6) charsetIso8859_6 else charsetIso8859_1
+
+        val decoded = String(bytes, textStart, end - textStart, charset)
         return ArabicShaper.normalizeAndFixOrder(decoded) to encoding
     }
 
@@ -197,15 +187,16 @@ object SunplusCodec {
             ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
             ((bytes[offset + 3].toInt() and 0xFF) shl 24)
 
-    /** Display helper used by the RecyclerView adapter. */
     fun formatForUi(name: String): String =
         ArabicShaper.toRtlDisplay(cleanDisplayName(name))
 
-    /** True when a channel name contains at least one Arabic letter. */
-    fun hasArabicLetters(name: String): Boolean =
-        name.any { it in '\u0621'..'\u064A' || it in '\u066E'..'\u06D3' }
+    fun hasArabicLetters(name: String): Boolean {
+        for (c in name) {
+            if (c in '\u0621'..'\u064A' || c in '\u066E'..'\u06D3') return true
+        }
+        return false
+    }
 
-    /** Normalize user-entered names without reversing Arabic text or changing its meaning. */
     fun cleanDisplayName(name: String): String =
         ArabicShaper.normalizeAndFixOrder(name)
             .replace(Regex("[\\u0000-\\u001F\\u007F]"), "")
@@ -213,11 +204,9 @@ object SunplusCodec {
 
     fun autoArabize(name: String): String {
         val upper = name.uppercase().trim()
-        for ((en, ar) in commonArabicMap) {
-            if (upper == en) return ar
-        }
+        commonArabicMap[upper]?.let { return it }
         var result = upper
-        commonArabicMap.entries.sortedByDescending { it.key.length }.forEach { (en, ar) ->
+        for ((en, ar) in sortedArabicEntries) {
             if (result.contains(en)) result = result.replace(en, ar)
         }
         return if (result == upper) name else result
@@ -226,11 +215,14 @@ object SunplusCodec {
     fun applyTatweel(text: String, repeat: Int = 1, maxUtf8Bytes: Int = 80): String =
         ArabicShaper.applySmartTatweel(text, repeat, maxUtf8Bytes)
 
-
     fun redecodeChannels(channels: List<ChannelItem>, mode: String) {
         for (ch in channels) {
             if (ch.encodingType == "ASCII" && mode == "AUTO") continue
-            val raw = if (ch.originalBytes.firstOrNull()?.toInt()?.and(0xFF) == 0x02) ch.originalBytes.copyOfRange(1, ch.originalBytes.size) else ch.originalBytes
+            val raw = if (ch.originalBytes.firstOrNull()?.toInt()?.and(0xFF) == 0x02) {
+                ch.originalBytes.copyOfRange(1, ch.originalBytes.size)
+            } else {
+                ch.originalBytes
+            }
             val decoded = ArabicShaper.decodeArabicBytes(raw, mode)
             val fixed = ArabicShaper.normalizeAndFixOrder(decoded)
             if (fixed.isNotBlank()) {
@@ -259,12 +251,11 @@ object SunplusCodec {
             "تعذر تحديد حجم سجل القناة بأمان"
         }
 
-        // Rebuild the channel table in the current in-memory order. This makes
-        // move-up/down and move-to-number persist in the exported receiver file.
         val sourceOffsets = channels.map { it.offset - 2 }
         require(sourceOffsets.distinct().size == channels.size && sourceOffsets.all {
             it >= channelBase.toInt() && it + recordSize <= sourceBytes.size
         }) { "ترتيب القنوات يحتوي على مواضع غير صالحة أو مكررة" }
+
         channels.forEachIndexed { index, channel ->
             val destination = channelBase.toInt() + index * recordSize
             System.arraycopy(sourceBytes, sourceOffsets[index], out, destination, recordSize)
@@ -289,7 +280,6 @@ object SunplusCodec {
             }
         }
 
-        // Update satellite table entries only when a channel carries an explicit rename.
         detectSatellites(sourceBytes).forEach { (recordOffset, oldName) ->
             val renamed = channels.firstOrNull { it.originalSatellite == oldName && it.satellite != oldName }?.satellite
             if (renamed != null) {

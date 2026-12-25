@@ -20,11 +20,29 @@ class ChannelAdapter(
     private val onSelectionChanged: () -> Unit
 ) : RecyclerView.Adapter<ChannelAdapter.ChannelVH>() {
 
-    // All filtered channels are immediately available in the adapter.
-    // RecyclerView reuses row views; no artificial 80-row paging window.
+    private var displayedCount: Int = 0
+    private val pageSize: Int = 120
+
+    init {
+        setHasStableIds(true)
+    }
+
+    override fun getItemId(position: Int): Long = items[position].id.toLong()
+
     fun resetDisplayedWindow() {
+        displayedCount = minOf(items.size, pageSize)
         notifyDataSetChanged()
     }
+
+    fun appendDisplayedWindow(step: Int = pageSize): Boolean {
+        if (displayedCount >= items.size) return false
+        val oldCount = displayedCount
+        displayedCount = (displayedCount + step.coerceAtLeast(1)).coerceAtMost(items.size)
+        notifyItemRangeInserted(oldCount, displayedCount - oldCount)
+        return displayedCount < items.size
+    }
+
+    fun hasMoreRows(): Boolean = displayedCount < items.size
 
     class ChannelVH(view: View) : RecyclerView.ViewHolder(view) {
         val tvSatelliteIndex: TextView = view.findViewById(R.id.tvSatelliteIndex)
@@ -36,24 +54,57 @@ class ChannelAdapter(
         val btnMoveUp: Button = view.findViewById(R.id.btnMoveUp)
         val btnMoveDown: Button = view.findViewById(R.id.btnMoveDown)
         val btnMoveTo: Button = view.findViewById(R.id.btnMoveTo)
+        var boundItem: ChannelItem? = null
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChannelVH {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_channel, parent, false)
-        return ChannelVH(v)
+        return ChannelVH(v).apply {
+            checkSelect.setOnCheckedChangeListener { _, checked ->
+                val ch = boundItem ?: return@setOnCheckedChangeListener
+                if (checked) selectedIds.add(ch.id) else selectedIds.remove(ch.id)
+                onSelectionChanged()
+            }
+            btnEdit.setOnClickListener {
+                val ch = boundItem ?: return@setOnClickListener
+                val pos = bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION && ch.editable) onEditClick(ch, pos)
+            }
+            itemView.setOnClickListener {
+                val ch = boundItem ?: return@setOnClickListener
+                val pos = bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION && ch.editable) onEditClick(ch, pos)
+            }
+            btnMoveUp.setOnClickListener {
+                val pos = bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) onMoveUp(pos)
+            }
+            btnMoveDown.setOnClickListener {
+                val pos = bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) onMoveDown(pos)
+            }
+            btnMoveTo.setOnClickListener {
+                val ch = boundItem ?: return@setOnClickListener
+                onMoveToNumber(ch)
+            }
+        }
     }
 
     override fun onBindViewHolder(holder: ChannelVH, position: Int) {
         val item = items[position]
+        holder.boundItem = item
         holder.tvSatelliteIndex.text = "قمر ${satelliteOrder[item.id] ?: "—"}"
         holder.tvGlobalIndex.text = "ملف ${globalOrder[item.id] ?: "—"}"
+
         holder.checkSelect.setOnCheckedChangeListener(null)
         holder.checkSelect.isChecked = selectedIds.contains(item.id)
         holder.checkSelect.setOnCheckedChangeListener { _, checked ->
-            if (checked) selectedIds.add(item.id) else selectedIds.remove(item.id)
+            val ch = holder.boundItem ?: return@setOnCheckedChangeListener
+            if (checked) selectedIds.add(ch.id) else selectedIds.remove(ch.id)
             onSelectionChanged()
         }
-        holder.tvName.text = SunplusCodec.formatForUi(item.name)
+
+        holder.tvName.text = item.name
         holder.tvName.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         holder.tvName.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         holder.tvOffset.text = "${item.satellite} • ${item.channelType} • 0x${item.offset.toString(16).uppercase()} • ${item.slotSize}B • ${item.encodingType}"
@@ -62,27 +113,11 @@ class ChannelAdapter(
         holder.itemView.alpha = 1f
         holder.itemView.translationY = 0f
 
-        val triggerEdit = {
-            val pos = holder.adapterPosition
-            if (pos != RecyclerView.NO_POSITION) onEditClick(item, pos)
-        }
-        holder.btnEdit.setOnClickListener { triggerEdit() }
-        holder.itemView.setOnClickListener { if (item.editable) triggerEdit() }
-        holder.btnMoveUp.setOnClickListener {
-            val pos = holder.adapterPosition
-            if (pos != RecyclerView.NO_POSITION) onMoveUp(pos)
-        }
-        holder.btnMoveDown.setOnClickListener {
-            val pos = holder.adapterPosition
-            if (pos != RecyclerView.NO_POSITION) onMoveDown(pos)
-        }
-        holder.btnMoveTo.setOnClickListener { onMoveToNumber(item) }
         holder.btnEdit.isEnabled = item.editable
         holder.btnMoveTo.isEnabled = true
     }
 
-    fun resetAnimations() {
-    }
+    fun resetAnimations() {}
 
-    override fun getItemCount(): Int = items.size
+    override fun getItemCount(): Int = displayedCount
 }
