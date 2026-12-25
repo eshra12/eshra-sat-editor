@@ -22,7 +22,8 @@ class ChannelAdapter(
 
     // RecyclerView uses its own viewport recycling; keep the complete filtered
     // dataset available instead of appending pages inside a NestedScrollView.
-    private var displayedCount: Int = items.size
+    private val pageSize: Int = 150
+    private var displayedCount: Int = items.size.coerceAtMost(pageSize)
 
     // Channel names are shaped for RTL display. Cache the rendered value so
     // rebinding rows while scrolling or changing filters does not reshape text.
@@ -40,13 +41,20 @@ class ChannelAdapter(
     }
 
     fun resetDisplayedWindow() {
-        displayedCount = items.size
+        val oldCount = displayedCount
+        displayedCount = items.size.coerceAtMost(pageSize)
         notifyDataSetChanged()
     }
 
-    fun appendDisplayedWindow(step: Int = 200): Boolean = false
+    fun appendDisplayedWindow(step: Int = pageSize): Boolean {
+        if (displayedCount >= items.size) return false
+        val start = displayedCount
+        displayedCount = (displayedCount + step.coerceAtLeast(1)).coerceAtMost(items.size)
+        notifyItemRangeInserted(start, displayedCount - start)
+        return displayedCount < items.size
+    }
 
-    fun hasMoreRows(): Boolean = false
+    fun hasMoreRows(): Boolean = displayedCount < items.size
 
     class ChannelVH(view: View) : RecyclerView.ViewHolder(view) {
         val tvSatelliteIndex: TextView = view.findViewById(R.id.tvSatelliteIndex)

@@ -186,6 +186,16 @@ class MainActivity : AppCompatActivity() {
         recyclerChannels.layoutAnimation = null
         recyclerChannels.adapter = adapter
 
+        // Render channel rows in bounded batches. A wrap-content RecyclerView inside
+        // NestedScrollView otherwise measures/binds every channel at once and can
+        // stall the UI with large receiver files while the status says updating.
+        findViewById<androidx.core.widget.NestedScrollView>(R.id.mainScrollView).setOnScrollChangeListener { scroll, _, y, _, _ ->
+            val child = scroll.getChildAt(0)
+            if (child != null && y + scroll.height >= child.height - dpUi(500) && adapter.hasMoreRows()) {
+                adapter.appendDisplayedWindow(150)
+            }
+        }
+
         // NestedScrollView owns the whole-page scroll. RecyclerView nested scrolling
         // is disabled so the tools, satellite picker, and channel table move together.
         findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
@@ -1187,69 +1197,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFilters() {
-        // Debounce repeated typing/taps. Previously each keystroke immediately
-        // copied the entire channel list on the UI thread, which could freeze
-        // large channel files and flood the worker with obsolete requests.
-        pendingFilterRunnable?.let(filterHandler::removeCallbacks)
-        val request = Runnable { applyFiltersNow() }
-        pendingFilterRunnable = request
-        filterHandler.postDelayed(request, 120L)
-    }
-
-    private fun applyFiltersNow() {
-        // Snapshot the list on the UI thread. The previous implementation copied
-        // allChannels from the worker while load/edit operations could mutate it,
-        // which could throw ConcurrentModificationException and leave the UI at
-        // "جارٍ تحديث القائمة…" forever.
-        val generation = filterGeneration.incrementAndGet()
-        val query = etSearch.text?.toString().orEmpty().trim()
-        val satellite = selectedSatellite
-        val kind = channelKindFilter
-        val arabicOnly = arabicOnlyMode
-        val source = allChannels.toList()
-        tvStats.text = "جارٍ تحديث القائمة…"
-        // Avoid leaving a permanent spinner-like label if the worker is stalled.
-        recyclerChannels.postDelayed({
-            if (generation == filterGeneration.get() && !isFinishing && !isDestroyed &&
-                tvStats.text.toString() == "جارٍ تحديث القائمة…") {
-                tvStats.text = "التحديث متأخر — أعد اختيار القسم"
-            }
-        }, 5000L)
-
+        // The parsed file contains around 1,189 records. Filtering this compact
+        // dataset synchronously avoids a worker/UI hand-off that could leave the
+        // status stuck forever when callbacks are delayed or discarded.
         try {
-            filterWorker.execute {
-                try {
-                    val result = ArrayList<ChannelItem>(source.size.coerceAtMost(512))
-                    for ((index, ch) in source.withIndex()) {
-                        if ((index and 31) == 0 && generation != filterGeneration.get()) return@execute
-                        if (satellite != SunplusCodec.ALL_SATELLITES && ch.satellite != satellite) continue
-                        if (kind != "ALL" && ch.channelType != kind) continue
-                        if (arabicOnly && !SunplusCodec.hasArabicLetters(ch.name)) continue
-                        if (query.isNotEmpty() &&
-                            !ch.name.contains(query, ignoreCase = true) &&
-                            !ch.satellite.contains(query, ignoreCase = true)) continue
-                        result.add(ch)
-                    }
-                    runOnUiThread {
-                        if (generation != filterGeneration.get() || isFinishing || isDestroyed) return@runOnUiThread
-                        visibleChannels.clear()
-                        visibleChannels.addAll(result)
-                        tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
-                        adapter.resetDisplayedWindow()
-                        recyclerChannels.scrollToPosition(0)
-                        findViewById<FastScrollerView>(R.id.fastScroller).refresh()
-                    }
-                } catch (error: Exception) {
-                    runOnUiThread {
-                        if (generation == filterGeneration.get() && !isFinishing && !isDestroyed) {
-                            tvStats.text = "تعذر تحديث القائمة: ${error.message ?: error.javaClass.simpleName}"
-                        }
-                    }
-                }
+            val query = etSearch.text?.toString().orEmpty().trim()
+            val satellite = selectedSatellite
+            val kind = channelKindFilter
+            val arabicOnly = arabicOnlyMode
+
+            val result = allChannels.filter { ch ->
+                (satellite == SunplusCodec.ALL_SATELLITES || ch.satellite == satellite) &&
+                (kind == "ALL" || ch.channelType == kind) &&
+                (!arabicOnly || SunplusCodec.hasArabicLetters(ch.name)) &&
+                (query.isEmpty() || ch.name.contains(query, ignoreCase = true) ||
+                    ch.satellite.contains(query, ignoreCase = true))
             }
-        } catch (error: java.util.concurrent.RejectedExecutionException) {
-            // Never leave the user staring at an endless progress message.
-            tvStats.text = "تعذر بدء تحديث القائمة: حاول إعادة اختيار القسم"
+
+            visibleChannels.clear()
+            visibleChannels.addAll(result)
+            tvStats.text = "المعروض: ${visibleChannels.size} / الإجمالي: ${allChannels.size}"
+            adapter.resetDisplayedWindow()
+            recyclerChannels.scrollToPosition(0)
+            findViewById<FastScrollerView>(R.id.fastScroller).refresh()
+        } catch (error: Exception) {
+            tvStats.text = "تعذر تحديث القائمة: ${error.message ?: error.javaClass.simpleName}"
+            android.util.Log.e("ESHRA_SAT", "applyFilters failed", error)
         }
     }
 
