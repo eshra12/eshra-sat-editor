@@ -1243,7 +1243,7 @@ class MainActivity : AppCompatActivity() {
             adapter.resetDisplayedWindow()
             if (!shouldScrollTop && prevDisplayed > 25) {
                 val targetRows = minOf(visibleChannels.size, prevDisplayed)
-                while (adapter.itemCount < targetRows && adapter.appendDisplayedWindow(25)) {
+                while (adapter.itemCount < targetRows && adapter.appendDisplayedWindow(40)) {
                     // expand window to preserve scroll position
                 }
             }
@@ -1398,15 +1398,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun ensureChannelPageFillsViewport() {
         if (pageAppendPosted || !::adapter.isInitialized || !::editorScrollView.isInitialized) return
+        if (!adapter.hasMoreRows()) return
         pageAppendPosted = true
         recyclerChannels.post {
             pageAppendPosted = false
             if (!adapter.hasMoreRows()) return@post
-            val contentBottom = editorScrollView.getChildAt(0)?.height ?: 0
-            val viewportBottom = editorScrollView.height + editorScrollView.scrollY
-            if (contentBottom <= viewportBottom + dpUi(80)) {
-                adapter.appendDisplayedWindow(25)
-                ensureChannelPageFillsViewport()
+            val contentHeight = editorScrollView.getChildAt(0)?.height ?: 0
+            val visibleBottom = editorScrollView.scrollY + editorScrollView.height
+            if (visibleBottom >= contentHeight - dpUi(420)) {
+                adapter.appendDisplayedWindow(40)
+                if (adapter.hasMoreRows() && visibleBottom >= contentHeight - dpUi(120)) {
+                    ensureChannelPageFillsViewport()
+                }
             }
         }
     }
