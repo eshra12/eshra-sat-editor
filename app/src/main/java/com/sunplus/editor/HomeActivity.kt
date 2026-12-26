@@ -113,7 +113,30 @@ class HomeActivity : AppCompatActivity() {
         card.addView(remote)
         card.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        page.addView(label("سيتم إضافة أنواع الرسيفرات الأخرى لاحقًا.", 12f, Color.GRAY, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
+
+        // Separate M3U/M3U8 engine card; Sunplus remains unchanged and independent.
+        val m3uCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(Color.WHITE, 22); setPadding(dp(16), dp(18), dp(16), dp(18))
+            setOnClickListener { startActivity(Intent(this@HomeActivity, M3uEditorActivity::class.java)) }
+        }
+        val playlistIcon = TextView(this).apply {
+            text = "≋\n▶"; gravity = Gravity.CENTER; textSize = 23f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); background = rounded(Color.rgb(0, 126, 207), 18)
+            layoutParams = LinearLayout.LayoutParams(dp(66), dp(132))
+        }
+        val m3uInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; setPadding(dp(12), 0, 0, 0) }
+        m3uInfo.addView(label("محرر قوائم IPTV  M3U", 20f, ink, true).apply { gravity = Gravity.END })
+        m3uInfo.addView(label("جديد • مستقل عن صن بلص", 13f, Color.rgb(54, 145, 104), true).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, dp(5)) })
+        m3uInfo.addView(label("محرر ملفات قوائم القنوات بصيغة M3U / M3U8", 12f, Color.GRAY, false).apply { gravity = Gravity.END })
+        m3uInfo.addView(label("M3U  •  M3U8", 12f, purple, true).apply {
+            gravity = Gravity.END; background = rounded(Color.rgb(220, 239, 250), 12)
+            setPadding(dp(10), dp(7), dp(10), dp(7)); layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) }
+        })
+        m3uCard.addView(playlistIcon)
+        m3uCard.addView(m3uInfo, LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(m3uCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+        page.addView(label("كل محرك يعمل بشكل منفصل.", 12f, Color.GRAY, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
         setContentView(scroll)
     }
 
