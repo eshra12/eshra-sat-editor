@@ -43,7 +43,7 @@ class M3uEditorActivity : AppCompatActivity() {
         actions.addView(button("فتح ملف", blue, Color.WHITE).apply { setOnClickListener { openFile.launch(arrayOf("*/*")) } }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6) })
         actions.addView(button("حفظ / تصدير", Color.WHITE, ink).apply { setOnClickListener { if(channels.isEmpty()) toast("افتح قائمة أولًا") else saveFile.launch("ESHRA_SAT_playlist.m3u8") } }, LinearLayout.LayoutParams(0,-2,1f))
         root.addView(actions)
-        search = EditText(this).apply { hint="ابحث عن قناة..."; singleLine=true; textSize=14f; setPadding(dp(12),dp(8),dp(12),dp(8)); background=rounded(Color.WHITE,14); addTextChangedListener(SimpleWatcher { render() }) }
+        search = EditText(this).apply { hint="ابحث عن قناة..."; setSingleLine(true); textSize=14f; setPadding(dp(12),dp(8),dp(12),dp(8)); background=rounded(Color.WHITE,14); addTextChangedListener(SimpleWatcher { render() }) }
         root.addView(search, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10); bottomMargin=dp(8) })
         count = text("القنوات: 0", 14f, blue, true).apply { gravity=Gravity.END; setPadding(0,0,0,dp(8)) }; root.addView(count)
         val scroll = ScrollView(this).apply { isFillViewport=false }
