@@ -103,8 +103,7 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("theme", passedTheme).apply()
             intent.removeExtra("appearance_theme") // Prevent recreate() from restoring the old home-screen choice.
         }
-        val savedTheme = "light"
-        getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("theme", "light").apply()
+        val savedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"
         val nightMode = if (savedTheme == "dark") AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
         // Select the concrete resource theme before Activity creation, then synchronize
         // AppCompat's night configuration so values-night resources are actually applied.

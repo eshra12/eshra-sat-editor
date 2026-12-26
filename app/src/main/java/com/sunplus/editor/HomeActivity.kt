@@ -10,142 +10,79 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Button
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
+/** Redesigned ESHRA SAT launcher. */
 class HomeActivity : AppCompatActivity() {
-    private val purple = Color.rgb(0, 126, 207)
-    private val ink = Color.rgb(38, 35, 55)
+    private var darkTheme = false
+    private val accent = Color.rgb(0, 132, 218)
+    private val ink get() = if (darkTheme) Color.rgb(242, 246, 252) else Color.rgb(24, 32, 48)
+    private val muted get() = if (darkTheme) Color.rgb(163, 177, 194) else Color.rgb(105, 121, 139)
+    private val bg get() = if (darkTheme) Color.rgb(12, 18, 28) else Color.rgb(242, 247, 252)
+    private val surface get() = if (darkTheme) Color.rgb(24, 33, 47) else Color.WHITE
+    private val soft get() = if (darkTheme) Color.rgb(36, 52, 70) else Color.rgb(226, 240, 250)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val savedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"
-        setTheme(if (savedTheme == "dark") R.style.Theme_SunplusEditor_Dark else R.style.Theme_SunplusEditor_Light)
-        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
-            if (savedTheme == "dark") androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
-            else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
-        )
+        val theme = getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"
+        darkTheme = theme == "dark"
+        setTheme(if (darkTheme) R.style.Theme_SunplusEditor_Dark else R.style.Theme_SunplusEditor_Light)
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(if (darkTheme) androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(243, 240, 255)
-        window.navigationBarColor = Color.rgb(239, 248, 255)
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.statusBarColor = bg; window.navigationBarColor = bg
+        window.decorView.systemUiVisibility = if (darkTheme) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
-        val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(24))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(235, 246, 252), Color.rgb(225, 248, 246))).apply { cornerRadius = 0f }
-        }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(24)); setBackgroundColor(bg) }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
 
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        val logo = TextView(this).apply {
-            text = "✦"; textSize = 27f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            background = rounded(purple, 18); layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
-        }
+        // Brand header with a prominent emblem and theme control.
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val emblem = TextView(this).apply { text = "✦"; textSize = 27f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); background = gradient(intArrayOf(accent, Color.rgb(0, 92, 178)), 20); layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)) }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        brand.addView(label("ESHRA SAT", 21f, ink, true))
-        brand.addView(label("محرر قنوات الرسيفر", 13f, Color.GRAY, false))
-        top.addView(logo); top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        page.addView(top)
+        brand.addView(txt("ESHRA SAT", 22f, ink, true)); brand.addView(txt("SATELLITE CHANNEL STUDIO", 10f, muted, true))
+        header.addView(emblem); header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(pill(if (darkTheme) "☾  داكن" else "☀  فاتح", soft, ink).apply { setOnClickListener { switchTheme() } })
+        content.addView(header)
 
-        page.addView(label("اختر المظهر قبل الدخول", 16f, ink, true).apply {
-            gravity = Gravity.END; setPadding(0, dp(22), 0, dp(10))
-        })
-        val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("فاتح" to "light", "داكن" to "dark").forEach { (caption, value) ->
-            val choice = TextView(this).apply {
-                text = (if (savedTheme == value) "✓  " else "") + caption
-                textSize = 15f; gravity = Gravity.CENTER; setTextColor(if (value == "dark") Color.WHITE else ink)
-                background = rounded(if (value == "dark") Color.rgb(48, 45, 62) else Color.WHITE, 16)
-                setPadding(dp(12), dp(14), dp(12), dp(14))
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) }
-                setOnClickListener {
-                    getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("theme", value).apply()
-                    themeRow.getChildAt(0).let { (it as TextView).text = if (value == "light") "✓  فاتح" else "فاتح" }
-                    themeRow.getChildAt(1).let { (it as TextView).text = if (value == "dark") "✓  داكن" else "داكن" }
-                }
-            }
-            themeRow.addView(choice)
-        }
-        page.addView(themeRow)
+        val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = gradient(if (darkTheme) intArrayOf(Color.rgb(23, 52, 82), Color.rgb(20, 31, 48)) else intArrayOf(Color.rgb(0, 126, 207), Color.rgb(0, 91, 174)), 26); setPadding(dp(20), dp(22), dp(20), dp(22)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24); bottomMargin = dp(22) } }
+        hero.addView(txt("مساحة إدارة ملفات الرسيفر", 22f, Color.WHITE, true).apply { gravity = Gravity.END })
+        hero.addView(txt("اختار محرر الملفات المناسب وابدأ التعديل مباشرة.", 13f, Color.rgb(220, 238, 255), false).apply { gravity = Gravity.END; setPadding(0, dp(7), 0, dp(16)) })
+        val heroActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        heroActions.addView(pill("＋  فتح ملف قنوات", Color.WHITE, accent).apply { setOnClickListener { openSunplus() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        heroActions.addView(pill("ملفاتي  ›", Color.rgb(35, 145, 220), Color.WHITE).apply { setOnClickListener { openSunplus() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        hero.addView(heroActions); content.addView(hero)
 
-        val search = label("⌕  البحث عن تحديث", 14f, purple, true).apply {
-            gravity = Gravity.CENTER; background = rounded(Color.rgb(220, 239, 250), 22)
-            setPadding(dp(14), dp(11), dp(14), dp(11)); layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = dp(22) }
-        }
-        page.addView(search)
-        page.addView(label("اختر نوع الرسيفر", 25f, ink, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(18), 0, dp(4)) })
-        page.addView(label("اضغط على النوع لفتح ملف القنوات والبدء في التعديل", 13f, Color.GRAY, false).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(20)) })
+        content.addView(section("المحررات", "اختار نوع الملف"))
+        content.addView(editorCard("SUNPLUS", "محرر صن بلص", "BIN / ABS • DB15 / DB15S", "تحرير القنوات الفضائية وترتيبها وتعديل بياناتها", "▤", Color.rgb(87, 61, 137), "الأكثر استخدامًا") { openSunplus() })
+        content.addView(editorCard("M3U • M3U8", "محرر قوائم IPTV", "PLAYLIST • M3U / M3U8", "إضافة القنوات وروابط البث، تعديل الأسماء والنقل الجماعي", "▶", accent, "محرر مستقل") { startActivity(Intent(this, M3uEditorActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
-        val start = TextView(this).apply {
-            text = "ابدأ بملف جاهز"; textSize = 18f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); background = rounded(purple, 17); setPadding(0, dp(17), 0, dp(17))
-            setOnClickListener { openSunplus() }
-        }
-        page.addView(start, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-
-        val files = TextView(this).apply {
-            text = "✦   ملفاتي"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ink)
-            background = rounded(Color.WHITE, 18); setPadding(dp(18), dp(18), dp(18), dp(18))
-            setOnClickListener { openSunplus() }
-        }
-        page.addView(files, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
-
-        page.addView(label("الأجهزة المدعومة", 18f, ink, true).apply { setPadding(dp(4), 0, 0, dp(12)) })
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Color.WHITE, 22); setPadding(dp(16), dp(18), dp(16), dp(18))
-            setOnClickListener { openSunplus() }
-        }
-        val remote = TextView(this).apply {
-            text = "▮\n●\n●\n●"; gravity = Gravity.CENTER; textSize = 19f; setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(55, 43, 76), 18); layoutParams = LinearLayout.LayoutParams(dp(66), dp(132))
-        }
-        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; setPadding(dp(12), 0, 0, 0) }
-        info.addView(label("صن بلص  Sunplus", 20f, ink, true).apply { gravity = Gravity.END })
-        info.addView(label("يعمل الآن", 13f, Color.rgb(54, 145, 104), true).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, dp(5)) })
-        info.addView(label("محرر ملفات القنوات بصيغة BIN / ABS (DB15)", 12f, Color.GRAY, false).apply { gravity = Gravity.END })
-        info.addView(label("BIN  •  DB15", 12f, purple, true).apply {
-            gravity = Gravity.END; background = rounded(Color.rgb(220, 239, 250), 12)
-            setPadding(dp(10), dp(7), dp(10), dp(7)); layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) }
-        })
-        card.addView(remote)
-        card.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-        page.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-
-        // Separate M3U/M3U8 engine card; Sunplus remains unchanged and independent.
-        val m3uCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Color.WHITE, 22); setPadding(dp(16), dp(18), dp(16), dp(18))
-            setOnClickListener { startActivity(Intent(this@HomeActivity, M3uEditorActivity::class.java)) }
-        }
-        val playlistIcon = TextView(this).apply {
-            text = "≋\n▶"; gravity = Gravity.CENTER; textSize = 23f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE); background = rounded(Color.rgb(0, 126, 207), 18)
-            layoutParams = LinearLayout.LayoutParams(dp(66), dp(132))
-        }
-        val m3uInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; setPadding(dp(12), 0, 0, 0) }
-        m3uInfo.addView(label("محرر قوائم IPTV  M3U", 20f, ink, true).apply { gravity = Gravity.END })
-        m3uInfo.addView(label("جديد • مستقل عن صن بلص", 13f, Color.rgb(54, 145, 104), true).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, dp(5)) })
-        m3uInfo.addView(label("محرر ملفات قوائم القنوات بصيغة M3U / M3U8", 12f, Color.GRAY, false).apply { gravity = Gravity.END })
-        m3uInfo.addView(label("M3U  •  M3U8", 12f, purple, true).apply {
-            gravity = Gravity.END; background = rounded(Color.rgb(220, 239, 250), 12)
-            setPadding(dp(10), dp(7), dp(10), dp(7)); layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) }
-        })
-        m3uCard.addView(playlistIcon)
-        m3uCard.addView(m3uInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        page.addView(m3uCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        page.addView(label("كل محرك يعمل بشكل منفصل.", 12f, Color.GRAY, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
+        val footer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(surface, 18); setPadding(dp(14), dp(14), dp(14), dp(14)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) } }
+        footer.addView(txt("أدواتك في مكان واحد", 15f, ink, true).apply { gravity = Gravity.CENTER })
+        footer.addView(txt("ملفات القنوات • التعديل • التصدير", 12f, muted, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
+        content.addView(footer)
         setContentView(scroll)
     }
 
-    private fun openSunplus() {
-        startActivity(Intent(this, MainActivity::class.java).putExtra("pick_file_on_start", true).putExtra("appearance_theme", getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"))
+    private fun switchTheme() {
+        val value = if (darkTheme) "light" else "dark"
+        getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("theme", value).apply()
+        recreate()
     }
-    private fun label(textValue: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
-        text = textValue; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
+    private fun openSunplus() = startActivity(Intent(this, MainActivity::class.java).putExtra("pick_file_on_start", true).putExtra("appearance_theme", getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"))
+    private fun section(title: String, sub: String) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(txt(title, 20f, ink, true).apply { gravity = Gravity.END }); addView(txt(sub, 12f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, dp(14)) }) }
+    private fun editorCard(tag: String, title: String, formats: String, detail: String, symbol: String, color: Int, badge: String, action: () -> Unit, params: LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, -2)) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = rounded(surface, 24); setPadding(dp(16), dp(17), dp(16), dp(17)); elevation = dp(2).toFloat(); layoutParams = params; setOnClickListener { action() }
+        val info = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        info.addView(pill(tag, soft, if (darkTheme) Color.rgb(125, 195, 255) else accent).apply { gravity = Gravity.END })
+        info.addView(txt(title, 20f, ink, true).apply { gravity = Gravity.END; setPadding(0, dp(9), 0, dp(4)) })
+        info.addView(txt(formats, 10f, muted, true).apply { gravity = Gravity.END })
+        info.addView(txt(detail, 12f, muted, false).apply { gravity = Gravity.END; maxLines = 2; setPadding(0, dp(7), 0, dp(9)) })
+        info.addView(pill("●  $badge", if (darkTheme) Color.rgb(39, 69, 62) else Color.rgb(230, 246, 239), Color.rgb(46, 151, 106)).apply { gravity = Gravity.END })
+        val icon = TextView(this@HomeActivity).apply { text = symbol; textSize = 30f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(Color.WHITE); background = gradient(intArrayOf(color, Color.rgb((Color.red(color)*0.75).toInt(), (Color.green(color)*0.75).toInt(), (Color.blue(color)*0.75).toInt())), 20); layoutParams = LinearLayout.LayoutParams(dp(72), dp(112)).apply { marginStart = dp(14) } }
+        addView(icon); addView(info, LinearLayout.LayoutParams(0, -2, 1f))
     }
+    private fun txt(s: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply { text = s; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD }
+    private fun pill(s: String, color: Int, fg: Int) = TextView(this).apply { text = s; textSize = 12f; gravity = Gravity.CENTER; setTextColor(fg); typeface = Typeface.DEFAULT_BOLD; background = rounded(color, 14); setPadding(dp(13), dp(10), dp(13), dp(10)) }
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun gradient(colors: IntArray, radius: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply { cornerRadius = dp(radius).toFloat() }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 }

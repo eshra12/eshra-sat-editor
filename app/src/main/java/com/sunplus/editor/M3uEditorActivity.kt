@@ -25,25 +25,36 @@ class M3uEditorActivity : AppCompatActivity() {
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { readPlaylist(it) } }
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-mpegURL")) { uri -> uri?.let { writePlaylist(it) } }
     private val blue = Color.rgb(0, 126, 207)
-    private val ink = Color.rgb(38, 35, 55)
+    private val dark = (getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") == "dark")
+    private val ink = if (dark) Color.rgb(235, 239, 247) else Color.rgb(38, 35, 55)
+    private val pageColor = if (dark) Color.rgb(18, 22, 30) else Color.rgb(235, 246, 252)
+    private val cardColor = if (dark) Color.rgb(35, 42, 54) else Color.WHITE
+    private val muted = if (dark) Color.rgb(169, 180, 195) else Color.GRAY
+    private val softBlue = if (dark) Color.rgb(47, 62, 82) else Color.rgb(230, 242, 250)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val theme = getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"
         setTheme(if (theme == "dark") R.style.Theme_SunplusEditor_Dark else R.style.Theme_SunplusEditor_Light)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(235, 246, 252)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(12)); setBackgroundColor(Color.rgb(235,246,252)) }
+        window.statusBarColor = pageColor
+        window.navigationBarColor = pageColor
+        window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(12)); setBackgroundColor(pageColor) }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val back = button("‹  رجوع", Color.WHITE, ink).apply { setOnClickListener { finish() } }
         top.addView(back)
         top.addView(text("محرر M3U / M3U8", 21f, ink, true), LinearLayout.LayoutParams(0,-2,1f).apply { gravity = Gravity.END })
         root.addView(top)
-        root.addView(text("محرك مستقل لتحرير قوائم IPTV", 13f, Color.GRAY, false).apply { gravity = Gravity.END; setPadding(0,dp(6),0,dp(12)) })
+        root.addView(text("تحرير قوائم القنوات", 13f, muted, false).apply { gravity = Gravity.END; setPadding(0,dp(6),0,dp(12)) })
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(button("فتح ملف", blue, Color.WHITE).apply { setOnClickListener { openFile.launch(arrayOf("*/*")) } }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6) })
         actions.addView(button("حفظ / تصدير", Color.WHITE, ink).apply { setOnClickListener { if(channels.isEmpty()) toast("افتح قائمة أولًا") else saveFile.launch("ESHRA_SAT_playlist.m3u8") } }, LinearLayout.LayoutParams(0,-2,1f))
         root.addView(actions)
-        search = EditText(this).apply { hint="ابحث عن قناة..."; setSingleLine(true); textSize=14f; setPadding(dp(12),dp(8),dp(12),dp(8)); background=rounded(Color.WHITE,14); addTextChangedListener(SimpleWatcher { render() }) }
+        val editActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        editActions.addView(button("＋ إضافة قناة", blue, Color.WHITE).apply { setOnClickListener { addChannel() } }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6); topMargin=dp(8) })
+        editActions.addView(button("نقل جماعي", softBlue, if (dark) ink else blue).apply { setOnClickListener { bulkMove() } }, LinearLayout.LayoutParams(0,-2,1f).apply { topMargin=dp(8) })
+        root.addView(editActions)
+        search = EditText(this).apply { hint="ابحث عن قناة..."; setSingleLine(true); textSize=14f; setPadding(dp(12),dp(8),dp(12),dp(8)); background=rounded(cardColor,14); setTextColor(ink); setHintTextColor(muted); addTextChangedListener(SimpleWatcher { render() }) }
         root.addView(search, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10); bottomMargin=dp(8) })
         count = text("القنوات: 0", 14f, blue, true).apply { gravity=Gravity.END; setPadding(0,0,0,dp(8)) }; root.addView(count)
         val scroll = ScrollView(this).apply { isFillViewport=false }
@@ -76,17 +87,52 @@ class M3uEditorActivity : AppCompatActivity() {
         val filtered=channels.withIndex().filter { it.value.name.contains(q,true) || it.value.url.contains(q,true) }
         if(::count.isInitialized) count.text="القنوات: ${channels.size}  •  المعروض: ${filtered.size}"
         filtered.forEach { (index,c) ->
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=rounded(Color.WHITE,16); setPadding(dp(12),dp(10),dp(12),dp(10)) }
+            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=rounded(cardColor,16); setPadding(dp(12),dp(10),dp(12),dp(10)) }
             card.addView(text("${index+1}. ${c.name}",16f,ink,true))
-            card.addView(text(c.url,11f,Color.GRAY,false).apply { maxLines=2; setPadding(0,dp(4),0,dp(8)) })
+            card.addView(text(c.url,11f,muted,false).apply { maxLines=2; setPadding(0,dp(4),0,dp(8)) })
             val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
             row.addView(button("تعديل الاسم",blue,Color.WHITE).apply { setOnClickListener { editName(index) } },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(4) })
-            row.addView(button("↑",Color.rgb(230,242,250),blue).apply { setOnClickListener { if(index>0){ val item=channels.removeAt(index); channels.add(index-1,item); render() } } },LinearLayout.LayoutParams(0,-2,0.45f).apply { marginEnd=dp(4) })
-            row.addView(button("↓",Color.rgb(230,242,250),blue).apply { setOnClickListener { if(index<channels.lastIndex){ val item=channels.removeAt(index); channels.add(index+1,item); render() } } },LinearLayout.LayoutParams(0,-2,0.45f).apply { marginEnd=dp(4) })
+            row.addView(button("↑",softBlue,blue).apply { setOnClickListener { if(index>0){ val item=channels.removeAt(index); channels.add(index-1,item); render() } } },LinearLayout.LayoutParams(0,-2,0.45f).apply { marginEnd=dp(4) })
+            row.addView(button("↓",softBlue,blue).apply { setOnClickListener { if(index<channels.lastIndex){ val item=channels.removeAt(index); channels.add(index+1,item); render() } } },LinearLayout.LayoutParams(0,-2,0.45f).apply { marginEnd=dp(4) })
             row.addView(button("حذف",Color.rgb(255,235,235),Color.RED).apply { setOnClickListener { channels.removeAt(index); render() } },LinearLayout.LayoutParams(0,-2,0.7f))
             card.addView(row); list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         }
     }
+    private fun addChannel() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
+        val name = EditText(this).apply { hint = "اسم القناة"; setTextColor(ink); setHintTextColor(muted) }
+        val url = EditText(this).apply { hint = "رابط البث (http/https/rtsp)"; setTextColor(ink); setHintTextColor(muted) }
+        box.addView(name); box.addView(url)
+        AlertDialog.Builder(this).setTitle("إضافة قناة جديدة").setView(box)
+            .setPositiveButton("إضافة") { _, _ ->
+                val n = name.text.toString().trim(); val u = url.text.toString().trim()
+                if (n.isBlank() || u.isBlank()) toast("اكتب اسم القناة ورابطها")
+                else { channels.add(Channel("#EXTINF:-1", n, u)); render(); toast("تمت إضافة القناة") }
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun bulkMove() {
+        if (channels.isEmpty()) { toast("افتح قائمة أولًا"); return }
+        val labels = channels.mapIndexed { i, c -> "${i + 1}. ${c.name}" }.toTypedArray()
+        val checked = BooleanArray(channels.size)
+        AlertDialog.Builder(this).setTitle("حدد القنوات المراد نقلها")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setPositiveButton("التالي") { _, _ ->
+                val selected = channels.indices.filter { checked[it] }
+                if (selected.isEmpty()) { toast("لم تحدد قنوات"); return@setPositiveButton }
+                val input = EditText(this).apply { hint = "رقم المكان الجديد (1-${channels.size})"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setTextColor(ink) }
+                AlertDialog.Builder(this).setTitle("نقل ${selected.size} قناة").setView(input)
+                    .setPositiveButton("نقل") { _, _ ->
+                        val target = input.text.toString().toIntOrNull()?.coerceIn(1, channels.size)?.minus(1)
+                        if (target == null) { toast("اكتب رقم مكان صحيح"); return@setPositiveButton }
+                        val moving = selected.map { channels[it] }
+                        selected.sortedDescending().forEach { channels.removeAt(it) }
+                        val insertion = target.coerceAtMost(channels.size)
+                        channels.addAll(insertion, moving); render(); toast("تم نقل القنوات المحددة")
+                    }.setNegativeButton("إلغاء", null).show()
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
     private fun editName(index:Int) { val input=EditText(this).apply { setText(channels[index].name); selectAll() }; AlertDialog.Builder(this).setTitle("تعديل اسم القناة").setView(input).setPositiveButton("حفظ"){_,_-> val n=input.text.toString().trim(); if(n.isNotEmpty()){channels[index].name=n; render()} }.setNegativeButton("إلغاء",null).show() }
     private fun text(s:String,size:Float,color:Int,bold:Boolean)=TextView(this).apply{ text=s;textSize=size;setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD }
     private fun button(s:String,bg:Int,fg:Int)=TextView(this).apply{ text=s;textSize=14f;gravity=Gravity.CENTER;setTextColor(fg);typeface=Typeface.DEFAULT_BOLD;background=rounded(bg,13);setPadding(dp(10),dp(12),dp(10),dp(12)) }
