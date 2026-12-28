@@ -97,6 +97,9 @@ class MainActivity : AppCompatActivity() {
     private val compareFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) compareWithFile(uri)
     }
+    private val satelliteDonorLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) chooseSatellitesFromDonor(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val passedTheme = intent.getStringExtra("appearance_theme")
@@ -641,7 +644,8 @@ class MainActivity : AppCompatActivity() {
             Triple("ترتيب الاسم", "A↕", 9),
             Triple("إلغاء التحديد", "☆", 10),
             Triple("إدارة الأقمار", "🛰", 11),
-            Triple("أداة HD", "HD", 12)
+            Triple("أداة HD", "HD", 12),
+            Triple("نقل أقمار من ملف", "⇢", 13)
         )
         tools.forEach { (title, symbol, action) ->
             val chip = TextView(this).apply {
@@ -677,6 +681,7 @@ class MainActivity : AppCompatActivity() {
                         10 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
                         11 -> showSatelliteManager()
                         12 -> showHdTool()
+                        13 -> satelliteDonorLauncher.launch(arrayOf("*/*"))
                     }
                 }
             }
@@ -708,7 +713,8 @@ class MainActivity : AppCompatActivity() {
             "ترتيب حسب اسم القناة" to "A↕",
             "إلغاء كل المحددات" to "☆",
             "إدارة الأقمار وترتيبها" to "🛰",
-            "إضافة / إزالة HD" to "HD"
+            "إضافة / إزالة HD" to "HD",
+            "نقل أقمار من ملف آخر" to "⇢"
         )
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 12, 18, 8) }
         val heading = TextView(this).apply {
@@ -750,7 +756,7 @@ class MainActivity : AppCompatActivity() {
                     6 -> sortByCategory(); 7 -> sortBySatelliteList(); 8 -> bulkArabize()
                     9 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
                     10 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
-                    11 -> showSatelliteManager(); 12 -> showHdTool()
+                    11 -> showSatelliteManager(); 12 -> showHdTool(); 13 -> satelliteDonorLauncher.launch(arrayOf("*/*"))
                 }
             }
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -764,6 +770,89 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var toolsDialog: AlertDialog
 
+
+    private fun chooseSatellitesFromDonor(uri: Uri) {
+        val destination = rawFileBytes
+        if (destination == null) { Toast.makeText(this, "افتح ملف القنوات الأساسي أولاً", Toast.LENGTH_LONG).show(); return }
+        tvStatus.text = "جارٍ تحليل ملف الأقمار الإضافي…"
+        worker.execute {
+            try {
+                val donor = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("تعذرت قراءة الملف")
+                val donorChannels = SunplusCodec.scanChannels(donor)
+                val satelliteNames = donorChannels.map { it.satellite }.distinct().filter { it != "قمر غير معروف" }.sorted()
+                require(satelliteNames.isNotEmpty()) { "لم يتم العثور على أقمار معروفة" }
+                val channelCounts = satelliteNames.associateWith { sat -> donorChannels.count { it.satellite == sat } }
+                runOnUiThread {
+                    tvStatus.text = "تم تحليل ملف المصدر • ${satelliteNames.size} قمر"
+                    val checked = BooleanArray(satelliteNames.size)
+                    val preview = TextView(this).apply {
+                        text = "حدد الأقمار المطلوب نقلها؛ ستظهر هنا معاينة القنوات وعددها."
+                        textSize = 13f; setPadding(dpUi(12),dpUi(10),dpUi(12),dpUi(10)); gravity = android.view.Gravity.RIGHT
+                    }
+                    val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpUi(10),dpUi(6),dpUi(10),dpUi(6)) }
+                    val scroll = android.widget.ScrollView(this)
+                    val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    satelliteNames.forEachIndexed { index, sat ->
+                        val cb = android.widget.CheckBox(this).apply {
+                            text = "$sat   •   ${channelCounts[sat] ?: 0} قناة"; textSize = 13f;
+                            setTextColor(getColor(R.color.text_primary)); isChecked = false
+                            setOnCheckedChangeListener { _, value ->
+                                checked[index] = value
+                                val chosen = satelliteNames.indices.filter { checked[it] }.map { satelliteNames[it] }
+                                preview.text = if (chosen.isEmpty()) "لم يتم اختيار أقمار بعد." else
+                                    "المحدد: ${chosen.size} قمر • ${chosen.sumOf { channelCounts[it] ?: 0 }} قناة\n\n" +
+                                    chosen.joinToString("\n") { "• $it — ${channelCounts[it] ?: 0} قناة" }
+                            }
+                        }
+                        rows.addView(cb, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    }
+                    scroll.addView(rows); root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpUi(300)))
+                    root.addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    val dialog = AlertDialog.Builder(this)
+                        .setTitle("نقل أقمار من ملف آخر")
+                        .setView(root)
+                        .setPositiveButton("إضافة إلى الملف المفتوح", null)
+                        .setNegativeButton("إلغاء", null).create()
+                    dialog.setOnShowListener {
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val selected = satelliteNames.indices.filter { checked[it] }.map { satelliteNames[it] }.toSet()
+                            if (selected.isEmpty()) { Toast.makeText(this, "حدد قمرًا واحدًا على الأقل", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                            dialog.dismiss()
+                            tvStatus.text = "جارٍ دمج الأقمار والترددات والقنوات…"
+                            worker.execute {
+                                try {
+                                    val merged = SunplusCodec.mergeSatellites(destination, donor, selected)
+                                    val parsed = SunplusCodec.scanChannels(merged)
+                                    runOnUiThread {
+                                        rawFileBytes = merged
+                                        allChannels.clear(); allChannels.addAll(parsed)
+                                        parsed.forEach { it.originalSatellite = it.satellite }
+                                        rebuildChannelPositions(); selectedChannelIds.clear()
+                                        satelliteOptions.clear(); satelliteOptions.add(SunplusCodec.ALL_SATELLITES)
+                                        satelliteOptions.addAll(parsed.map { it.satellite }.distinct().sorted())
+                                        selectedSatellite = SunplusCodec.ALL_SATELLITES
+                                        suppressSatelliteCallback = true; spinnerSatellites.setSelection(0); suppressSatelliteCallback = false
+                                        satAdapter.notifyDataSetChanged(); applyFilters()
+                                        tvChannelCountBadge.text = "${allChannels.size} قناة"
+                                        tvSatCountBadge.text = "${satelliteOptions.size-1} قمر  ⚙"
+                                        tvFileSizeBadge.text = "${merged.size/1024} KB"
+                                        tvStatus.text = "تم الدمج داخل الملف المفتوح • أضيف ${parsed.size - destination.let { SunplusCodec.scanChannels(it).size } } قناة من ${selected.size} قمر. احفظ الملف لتصدير التغييرات."
+                                        AlertDialog.Builder(this).setTitle("اكتمل دمج الأقمار")
+                                            .setMessage("تمت إضافة الأقمار والترددات والقنوات إلى الملف المفتوح في الذاكرة.\n\nاحفظ الملف الآن لتثبيت التغييرات في نسخة BIN.")
+                                            .setPositiveButton("حفظ الملف") { _, _ -> showPreSaveDialog() }
+                                            .setNegativeButton("متابعة التحرير", null).show()
+                                    }
+                                } catch (e: Exception) {
+                                    runOnUiThread { tvStatus.text = "فشل الدمج"; AlertDialog.Builder(this).setTitle("تعذر دمج الأقمار").setMessage(e.message ?: "خطأ غير معروف").setPositiveButton("حسنًا",null).show() }
+                                }
+                            }
+                        }
+                    }
+                    dialog.show()
+                }
+            } catch (e: Exception) { runOnUiThread { tvStatus.text = "تعذر تحليل ملف المصدر"; Toast.makeText(this, e.message ?: "فشل قراءة المصدر", Toast.LENGTH_LONG).show() } }
+        }
+    }
 
     private fun showHdTool() {
         val targets = allChannels.filter { it.editable && (selectedChannelIds.isEmpty() || selectedChannelIds.contains(it.id)) }

@@ -291,6 +291,95 @@ object SunplusCodec {
         return out
     }
 
+    /** Merge selected satellites from another DB15 database into the open database.
+     * Satellite, transponder and channel tables are rebuilt together so references remain valid.
+     * Records are copied verbatim; existing destination records are preserved.
+     */
+    fun mergeSatellites(destinationBytes: ByteArray, donorBytes: ByteArray, selectedSatelliteNames: Set<String>): ByteArray {
+        data class Layout(val satCount: Int, val tpCount: Int, val tvCount: Int, val radioCount: Int,
+                          val satBase: Int, val tpBase: Int, val chBase: Int, val recordSize: Int)
+        fun layout(bytes: ByteArray): Layout {
+            require(bytes.size >= HEADER_SIZE && String(bytes, 0, 4, Charsets.US_ASCII).startsWith("db15")) { "ملف DB15 غير صالح" }
+            val tp = readU32(bytes, 8); val tv = readU32(bytes, 12); val radio = readU32(bytes, 16); val sat = readU32(bytes, 20)
+            require(tp in 0..100_000 && sat in 0..1_000 && tv + radio in 1..200_000) { "ترويسة DB15 بها أعداد غير صالحة" }
+            val satBase = HEADER_SIZE; val tpBaseLong = satBase.toLong() + sat.toLong() * SATELLITE_SIZE
+            val chBaseLong = tpBaseLong + tp.toLong() * TRANSPONDER_SIZE
+            require(chBaseLong <= bytes.size) { "جداول الملف تتجاوز حجمه" }
+            val total = tv + radio; val rem = bytes.size - chBaseLong.toInt()
+            require(rem % total == 0) { "تعذر حساب سجل القناة" }
+            val rs = rem / total; require(rs in setOf(92, 96, 100)) { "سجل قناة غير مدعوم: $rs" }
+            return Layout(sat,tp,tv,radio,satBase,tpBaseLong.toInt(),chBaseLong.toInt(),rs)
+        }
+        val dst = layout(destinationBytes); val src = layout(donorBytes)
+        require(selectedSatelliteNames.isNotEmpty()) { "اختر قمرًا واحدًا على الأقل" }
+        val dstSatNames = (0 until dst.satCount).map { decodeDvbText(destinationBytes,dst.satBase+it*SATELLITE_SIZE+4,20).trim() }
+        val srcSatNames = (0 until src.satCount).map { decodeDvbText(donorBytes,src.satBase+it*SATELLITE_SIZE+4,20).trim() }
+        val dstTps = (0 until dst.tpCount).map { destinationBytes.copyOfRange(dst.tpBase+it*TRANSPONDER_SIZE,dst.tpBase+(it+1)*TRANSPONDER_SIZE) }
+        val dstSats = (0 until dst.satCount).map { destinationBytes.copyOfRange(dst.satBase+it*SATELLITE_SIZE,dst.satBase+(it+1)*SATELLITE_SIZE) }
+        val dstChannels = (0 until dst.tvCount+dst.radioCount).map { destinationBytes.copyOfRange(dst.chBase+it*dst.recordSize,dst.chBase+(it+1)*dst.recordSize) }
+        val selectedSrcIndices = srcSatNames.indices.filter { srcSatNames[it] in selectedSatelliteNames }
+        require(selectedSrcIndices.isNotEmpty()) { "الأقمار المختارة غير موجودة في ملف المصدر" }
+
+        val satRecords = dstSats.toMutableList()
+        val appendedSatelliteNames = HashSet<String>()
+        selectedSrcIndices.forEach { si ->
+            val name = srcSatNames[si]
+            if (dstSatNames.none { it == name } && appendedSatelliteNames.add(name)) {
+                satRecords.add(donorBytes.copyOfRange(src.satBase+si*SATELLITE_SIZE,src.satBase+(si+1)*SATELLITE_SIZE))
+            }
+        }
+        // Correct satellite mapping to actual appended record positions (dedupe by name).
+        val satIndexByName = dstSatNames.withIndex().associate { it.value to it.index }.toMutableMap()
+        satRecords.drop(dst.satCount).forEachIndexed { index, rec ->
+            val name = decodeDvbText(rec,4,20).trim(); satIndexByName.putIfAbsent(name,dst.satCount+index)
+        }
+        val satMap = selectedSrcIndices.associateWith { satIndexByName[srcSatNames[it]] ?: error("تعذر ربط القمر") }
+
+        val tpMap = HashMap<Int,Int>(); val tpRecords = dstTps.toMutableList()
+        val selectedTpIndices = (0 until src.tpCount).filter { ti ->
+            val sourceSat = readU16(donorBytes,src.tpBase+ti*TRANSPONDER_SIZE+20)
+            sourceSat in satMap
+        }
+        selectedTpIndices.forEach { oldTi ->
+            val newRec = donorBytes.copyOfRange(src.tpBase+oldTi*TRANSPONDER_SIZE,src.tpBase+(oldTi+1)*TRANSPONDER_SIZE)
+            val oldSat = readU16(newRec,20); val mappedSat = satMap[oldSat] ?: error("فهرس القمر غير معروف")
+            require(mappedSat <= 0xFFFF) { "عدد الأقمار تجاوز حد الفهرس" }
+            newRec[20] = (mappedSat and 0xFF).toByte(); newRec[21] = ((mappedSat ushr 8) and 0xFF).toByte()
+            tpMap[oldTi] = tpRecords.size; tpRecords.add(newRec)
+        }
+        val newChannelRecords = ArrayList<ByteArray>()
+        var addedTv = 0; var addedRadio = 0
+        val donorTotal = src.tvCount + src.radioCount
+        repeat(donorTotal) { ci ->
+            val off = src.chBase + ci*src.recordSize
+            val oldTp = readU16(donorBytes,off+44)
+            val newTp = tpMap[oldTp] ?: return@repeat
+            val record = donorBytes.copyOfRange(off,off+src.recordSize)
+            require(newTp <= 0xFFFF) { "عدد الترددات تجاوز حد الفهرس" }
+            record[44] = (newTp and 0xFF).toByte(); record[45] = ((newTp ushr 8) and 0xFF).toByte()
+            when (record[1].toInt() and 0xFF) { 1 -> addedTv++; 2 -> addedRadio++ }
+            newChannelRecords.add(record)
+        }
+        require(newChannelRecords.isNotEmpty()) { "الأقمار المختارة لا تحتوي على قنوات مرتبطة بترددات" }
+        val allChannels = dstChannels + newChannelRecords
+        val totalTv = dst.tvCount + addedTv; val totalRadio = dst.radioCount + addedRadio
+        val totalSat = satRecords.size; val totalTp = tpRecords.size
+        require(totalSat <= 0xFFFF && totalTp <= 0xFFFF && totalTv + totalRadio <= 200_000) { "الدمج تجاوز حدود صيغة الملف" }
+        val out = ByteArray(HEADER_SIZE + totalSat*SATELLITE_SIZE + totalTp*TRANSPONDER_SIZE + allChannels.size*dst.recordSize)
+        System.arraycopy(destinationBytes,0,out,0,HEADER_SIZE)
+        writeU32(out,8,totalTp); writeU32(out,12,totalTv); writeU32(out,16,totalRadio); writeU32(out,20,totalSat)
+        var cursor=HEADER_SIZE
+        satRecords.forEach { System.arraycopy(it,0,out,cursor,SATELLITE_SIZE); cursor+=SATELLITE_SIZE }
+        tpRecords.forEach { System.arraycopy(it,0,out,cursor,TRANSPONDER_SIZE); cursor+=TRANSPONDER_SIZE }
+        allChannels.forEach { rec -> require(rec.size==dst.recordSize) { "اختلاف حجم سجل القناة بين الملفين؛ أوقف الدمج لحماية البيانات" }; System.arraycopy(rec,0,out,cursor,rec.size); cursor+=rec.size }
+        return out
+    }
+
+    private fun writeU32(bytes: ByteArray, offset: Int, value: Int) {
+        bytes[offset]=(value and 0xFF).toByte(); bytes[offset+1]=((value ushr 8) and 0xFF).toByte()
+        bytes[offset+2]=((value ushr 16) and 0xFF).toByte(); bytes[offset+3]=((value ushr 24) and 0xFF).toByte()
+    }
+
     private fun encodeWithCharset(value: String, charsetName: String): ByteArray {
         val encoder = Charset.forName(charsetName).newEncoder()
             .onMalformedInput(CodingErrorAction.REPORT)
