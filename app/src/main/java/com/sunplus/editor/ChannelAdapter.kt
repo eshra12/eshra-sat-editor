@@ -22,8 +22,8 @@ class ChannelAdapter(
 
     // RecyclerView uses its own viewport recycling; keep the complete filtered
     // dataset available instead of appending pages inside a NestedScrollView.
-    private val pageSize: Int = 150
-    private var displayedCount: Int = items.size.coerceAtMost(pageSize)
+    private val pageSize: Int = Int.MAX_VALUE
+    private var displayedCount: Int = items.size
 
     // Channel names are shaped for RTL display. Cache the rendered value so
     // rebinding rows while scrolling or changing filters does not reshape text.
@@ -42,7 +42,7 @@ class ChannelAdapter(
 
     fun resetDisplayedWindow() {
         val oldCount = displayedCount
-        displayedCount = items.size.coerceAtMost(pageSize)
+        displayedCount = items.size
         notifyDataSetChanged()
     }
 
@@ -97,7 +97,9 @@ class ChannelAdapter(
             if (pos != RecyclerView.NO_POSITION) onEditClick(item, pos)
         }
         holder.btnEdit.setOnClickListener { triggerEdit() }
-        holder.itemView.setOnClickListener { if (item.editable) triggerEdit() }
+        holder.itemView.setOnClickListener {
+            if (item.editable) holder.checkSelect.isChecked = !holder.checkSelect.isChecked
+        }
         holder.btnMoveUp.setOnClickListener {
             val pos = holder.adapterPosition
             if (pos != RecyclerView.NO_POSITION) onMoveUp(pos)

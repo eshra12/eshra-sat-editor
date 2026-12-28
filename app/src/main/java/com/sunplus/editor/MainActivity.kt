@@ -211,9 +211,11 @@ class MainActivity : AppCompatActivity() {
             selectionMoveBar = moveBar
         }
 
-        recyclerChannels.layoutManager = LinearLayoutManager(this)
+        recyclerChannels.layoutManager = LinearLayoutManager(this).apply {
+            initialPrefetchItemCount = 12
+        }
         recyclerChannels.setHasFixedSize(false)
-        recyclerChannels.setItemViewCacheSize(12)
+        recyclerChannels.setItemViewCacheSize(24)
         recyclerChannels.itemAnimator = null
         recyclerChannels.isNestedScrollingEnabled = true
         recyclerChannels.layoutAnimation = null
@@ -239,8 +241,7 @@ class MainActivity : AppCompatActivity() {
         btnOpen.setOnClickListener { openFileLauncher.launch(arrayOf("*/*")) }
         findViewById<View>(R.id.btnOpenIcon).setOnClickListener { openFileLauncher.launch(arrayOf("*/*")) }
         findViewById<View>(R.id.btnSaveIcon).setOnClickListener { showPreSaveDialog() }
-        findViewById<View>(R.id.btnExportIcon).setOnClickListener { showPreSaveDialog() }
-        findViewById<View>(R.id.btnSettingsIcon).setOnClickListener { showToolsHub() }
+                findViewById<View>(R.id.btnSettingsIcon).setOnClickListener { showToolsHub() }
         findViewById<View>(R.id.btnUndoIcon).setOnClickListener { undoLastEdit() }
         if (savedInstanceState == null && intent.getBooleanExtra("pick_file_on_start", false)) {
             btnOpen.post { openFileLauncher.launch(arrayOf("*/*")) }
@@ -253,6 +254,9 @@ class MainActivity : AppCompatActivity() {
         (btnTheme.parent as? LinearLayout)?.addView(undoButton, LinearLayout.LayoutParams(-1, dpUi(38)).apply { topMargin = dpUi(6) })
 
         tvSatCountBadge.setOnClickListener { showSatelliteManager() }
+
+        btnAutoArabize.visibility = View.GONE
+        findViewById<View>(R.id.btnAutoSort).visibility = View.GONE
 
         btnAutoArabize.setOnClickListener {
             pushUndoSnapshot()
@@ -645,7 +649,8 @@ class MainActivity : AppCompatActivity() {
             Triple("إلغاء التحديد", "☆", 10),
             Triple("إدارة الأقمار", "🛰", 11),
             Triple("أداة HD", "HD", 12),
-            Triple("نقل أقمار من ملف", "⇢", 13)
+            Triple("نقل أقمار من ملف", "⇢", 13),
+            Triple("الترتيب التلقائي", "↻", 14)
         )
         tools.forEach { (title, symbol, action) ->
             val chip = TextView(this).apply {
@@ -682,6 +687,7 @@ class MainActivity : AppCompatActivity() {
                         11 -> showSatelliteManager()
                         12 -> showHdTool()
                         13 -> satelliteDonorLauncher.launch(arrayOf("*/*"))
+                        14 -> showAutoSortDialog()
                     }
                 }
             }
@@ -714,7 +720,8 @@ class MainActivity : AppCompatActivity() {
             "إلغاء كل المحددات" to "☆",
             "إدارة الأقمار وترتيبها" to "🛰",
             "إضافة / إزالة HD" to "HD",
-            "نقل أقمار من ملف آخر" to "⇢"
+            "نقل أقمار من ملف آخر" to "⇢",
+            "الترتيب التلقائي للقنوات" to "↻"
         )
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 12, 18, 8) }
         val heading = TextView(this).apply {
@@ -756,7 +763,7 @@ class MainActivity : AppCompatActivity() {
                     6 -> sortByCategory(); 7 -> sortBySatelliteList(); 8 -> bulkArabize()
                     9 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
                     10 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
-                    11 -> showSatelliteManager(); 12 -> showHdTool(); 13 -> satelliteDonorLauncher.launch(arrayOf("*/*"))
+                    11 -> showSatelliteManager(); 12 -> showHdTool(); 13 -> satelliteDonorLauncher.launch(arrayOf("*/*")); 14 -> showAutoSortDialog()
                 }
             }
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)

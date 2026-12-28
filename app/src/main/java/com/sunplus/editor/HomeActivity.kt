@@ -39,6 +39,9 @@ class HomeActivity : AppCompatActivity() {
         val emblem = TextView(this).apply { text = "✦"; textSize = 27f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); background = gradient(intArrayOf(accent, Color.rgb(0, 92, 178)), 20); layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)) }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
         brand.addView(txt("ESHRA SAT", 22f, ink, true)); brand.addView(txt("SATELLITE CHANNEL STUDIO", 10f, muted, true))
+        val profilePrefs = getSharedPreferences("user_profile", MODE_PRIVATE)
+        val savedUserName = profilePrefs.getString("name", "").orEmpty()
+        if (savedUserName.isNotBlank()) brand.addView(txt("مرحبًا، $savedUserName", 12f, accent, true))
         header.addView(emblem); header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(pill(if (darkTheme) "☾  داكن" else "☀  فاتح", soft, ink).apply { setOnClickListener { switchTheme() } })
         content.addView(header)
@@ -56,51 +59,43 @@ class HomeActivity : AppCompatActivity() {
         content.addView(editorCard("M3U • M3U8", "محرر قوائم IPTV", "PLAYLIST • M3U / M3U8", "إضافة القنوات وروابط البث، تعديل الأسماء والنقل الجماعي", "▶", accent, "محرر مستقل", action = {
             try {
                 startActivity(Intent(this, M3uEditorActivity::class.java))
-            } catch (e: Throwable) {
-                val details = android.util.Log.getStackTraceString(e)
-                java.io.File(filesDir, "eshra_crash_log.txt").writeText("M3U launch failure\\n\\n$details", Charsets.UTF_8)
-                android.app.AlertDialog.Builder(this).setTitle("تعذر فتح محرر M3U").setMessage(details).setPositiveButton("نسخ الخطأ") { _, _ ->
-                    val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("M3U error", details))
-                }.setNegativeButton("إغلاق", null).show()
+            } catch (_: Throwable) {
+                android.widget.Toast.makeText(this, "تعذر فتح محرر IPTV حاليًا", android.widget.Toast.LENGTH_LONG).show()
             }
         }, params = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }))
 
         val footer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(surface, 18); setPadding(dp(14), dp(14), dp(14), dp(14)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) } }
         footer.addView(txt("أدواتك في مكان واحد", 15f, ink, true).apply { gravity = Gravity.CENTER })
         footer.addView(txt("ملفات القنوات • التعديل • التصدير", 12f, muted, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
-        footer.addView(pill("عرض سجل خطأ التطبيق", soft, ink).apply {
-            setOnClickListener {
-                val logFile = java.io.File(filesDir, "eshra_crash_log.txt")
-                val logText = if (logFile.exists()) logFile.readText(Charsets.UTF_8) else "لا يوجد سجل أخطاء بعد. اضغط على كارت M3U حتى يحدث الخروج، ثم افتح التطبيق مرة أخرى واضغط هنا."
-                android.app.AlertDialog.Builder(this@HomeActivity)
-                    .setTitle("سجل الأعطال")
-                    .setMessage(logText)
-                    .setPositiveButton("نسخ السجل") { _, _ ->
-                        val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ESHRA SAT crash log", logText))
-                        android.widget.Toast.makeText(this@HomeActivity, "تم نسخ السجل؛ الصقه هنا في المحادثة", android.widget.Toast.LENGTH_LONG).show()
-                    }
-                    .setNegativeButton("إغلاق", null)
-                    .show()
-            }
-        })
         content.addView(footer)
         setContentView(scroll)
-        val crashFile = java.io.File(filesDir, "eshra_crash_log.txt")
-        if (crashFile.exists()) {
-            val crashText = crashFile.readText(Charsets.UTF_8)
-            crashFile.delete()
-            android.os.Handler(mainLooper).post {
-                if (!isFinishing) android.app.AlertDialog.Builder(this)
-                    .setTitle("تم تسجيل خطأ سابق")
-                    .setMessage(crashText)
-                    .setPositiveButton("نسخ الخطأ") { _, _ ->
-                        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("ESHRA SAT crash", crashText))
-                        android.widget.Toast.makeText(this, "تم النسخ، الصقه هنا", android.widget.Toast.LENGTH_LONG).show()
-                    }.setNegativeButton("إغلاق", null).show()
+        showFirstLaunchProfile()
+
+    }
+
+    private fun showFirstLaunchProfile() {
+        val prefs = getSharedPreferences("user_profile", MODE_PRIVATE)
+        if (prefs.getString("name", null).isNullOrBlank() || prefs.getString("phone", null).isNullOrBlank()) {
+            val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
+            panel.addView(txt("أهلًا بك في ESHRA SAT", 20f, ink, true).apply { gravity = Gravity.END })
+            panel.addView(txt("اكتب اسمك ورقم هاتفك لأول استخدام", 13f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(6), 0, dp(12)) })
+            val nameInput = android.widget.EditText(this).apply { hint = "الاسم"; singleLine = true; textSize = 16f }
+            val phoneInput = android.widget.EditText(this).apply { hint = "رقم الهاتف"; singleLine = true; inputType = android.text.InputType.TYPE_CLASS_PHONE; textSize = 16f }
+            panel.addView(nameInput); panel.addView(phoneInput)
+            val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(panel).setCancelable(false)
+                .setPositiveButton("متابعة", null).create()
+            dialog.setOnShowListener {
+                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val name = nameInput.text.toString().trim()
+                    val phone = phoneInput.text.toString().trim()
+                    if (name.isBlank()) { nameInput.error = "اكتب اسمك"; return@setOnClickListener }
+                    if (phone.length < 7) { phoneInput.error = "اكتب رقم هاتف صحيح"; return@setOnClickListener }
+                    prefs.edit().putString("name", name).putString("phone", phone).apply()
+                    android.widget.Toast.makeText(this, "مرحبًا $name، نورت ESHRA SAT", android.widget.Toast.LENGTH_LONG).show()
+                    dialog.dismiss(); recreate()
+                }
             }
+            dialog.show()
         }
     }
 

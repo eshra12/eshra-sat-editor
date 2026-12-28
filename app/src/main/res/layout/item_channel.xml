@@ -98,8 +98,9 @@
                 android:layout_height="wrap_content"
                 android:text="Channel Name"
                 android:textColor="@color/text_primary"
-                android:textSize="17sp"
+                android:textSize="18sp"
                 android:textStyle="bold"
+                android:fontFamily="sans-serif-medium"
                 android:textDirection="anyRtl"
                 android:gravity="end"
                 android:maxLines="2"
@@ -111,7 +112,8 @@
                 android:layout_height="wrap_content"
                 android:text="Nilesat • 0x0000 • 32B • UTF-16"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp"
+                android:textSize="12sp"
+                android:textStyle="bold"
                 android:gravity="end"
                 android:paddingTop="2dp" />
         </LinearLayout>
