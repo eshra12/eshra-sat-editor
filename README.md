@@ -13,3 +13,10 @@ Verification: ZIP integrity and resource XML parsing are checked. Full Android G
 ## نقل الأقمار بين ملفات DB15
 
 أضيفت أداة «نقل أقمار من ملف آخر» داخل مركز الأدوات. تختار ملف المصدر ثم الأقمار المراد دمجها، وتعرض معاينة بعدد القنوات. الدمج يعيد بناء جداول الأقمار والترددات والقنوات مع تحديث فهارس الربط، ويجري داخل الملف المفتوح بالذاكرة؛ استخدم زر الحفظ لتصدير BIN الناتج. اختلاف حجم سجل القنوات بين الملفين يؤدي إلى رفض الدمج حفاظًا على الملف.
+
+
+## v6.2.18 UI and selection update
+- Redesigned first-run profile dialog and welcome confirmation.
+- Bulk tools now apply to selected channels, or all editable channels when none are selected; sorting preserves unselected channel positions.
+- Increased tool label size and refreshed satellite spinner rows.
+- Channel rows use tap/check controls; no long-press listener is registered in the channel adapter.

@@ -75,28 +75,99 @@ class HomeActivity : AppCompatActivity() {
 
     private fun showFirstLaunchProfile() {
         val prefs = getSharedPreferences("user_profile", MODE_PRIVATE)
-        if (prefs.getString("name", null).isNullOrBlank() || prefs.getString("phone", null).isNullOrBlank()) {
-            val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
-            panel.addView(txt("أهلًا بك في ESHRA SAT", 20f, ink, true).apply { gravity = Gravity.END })
-            panel.addView(txt("اكتب اسمك ورقم هاتفك لأول استخدام", 13f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(6), 0, dp(12)) })
-            val nameInput = android.widget.EditText(this).apply { hint = "الاسم"; setSingleLine(true); textSize = 16f }
-            val phoneInput = android.widget.EditText(this).apply { hint = "رقم الهاتف"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_PHONE; textSize = 16f }
-            panel.addView(nameInput); panel.addView(phoneInput)
-            val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(panel).setCancelable(false)
-                .setPositiveButton("متابعة", null).create()
-            dialog.setOnShowListener {
-                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        if (!prefs.getString("name", null).isNullOrBlank() && !prefs.getString("phone", null).isNullOrBlank()) return
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(20))
+            background = rounded(surface, 28)
+        }
+        val emblem = TextView(this).apply {
+            text = "✦"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = gradient(intArrayOf(accent, Color.rgb(0, 83, 174)), 22)
+            layoutParams = LinearLayout.LayoutParams(dp(68), dp(68)).apply { gravity = Gravity.CENTER; bottomMargin = dp(14) }
+        }
+        panel.addView(emblem)
+        panel.addView(txt("مرحبًا بك في ESHRA SAT", 21f, ink, true).apply { gravity = Gravity.CENTER })
+        panel.addView(txt("خلّينا نجهّز تجربتك قبل البداية", 13f, muted, false).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(18))
+        })
+
+        fun inputField(hintText: String, phone: Boolean = false): android.widget.EditText {
+            return android.widget.EditText(this).apply {
+                hint = hintText
+                setSingleLine(true)
+                textSize = 16f
+                setTextColor(ink)
+                setHintTextColor(muted)
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                setPadding(dp(16), 0, dp(16), 0)
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    if (darkTheme) intArrayOf(Color.rgb(30, 46, 66), Color.rgb(23, 36, 53))
+                    else intArrayOf(Color.WHITE, Color.rgb(239, 246, 251))).apply {
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), if (darkTheme) Color.rgb(72, 101, 130) else Color.rgb(190, 213, 229))
+                }
+                if (phone) inputType = android.text.InputType.TYPE_CLASS_PHONE
+                layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) }
+            }
+        }
+        val nameInput = inputField("الاسم")
+        val phoneInput = inputField("رقم الهاتف", true)
+        panel.addView(nameInput)
+        panel.addView(phoneInput)
+        panel.addView(txt("بياناتك تُحفظ على هذا الجهاز لعرض الترحيب بك", 11f, muted, false).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(14))
+        })
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(panel).setCancelable(false)
+            .setPositiveButton("ابدأ الاستخدام", null).create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).apply {
+                textSize = 15f
+                setTextColor(if (darkTheme) Color.rgb(12, 28, 42) else Color.WHITE)
+                background = gradient(intArrayOf(accent, Color.rgb(0, 93, 174)), 14)
+                setPadding(dp(22), dp(10), dp(22), dp(10))
+                setOnClickListener {
                     val name = nameInput.text.toString().trim()
                     val phone = phoneInput.text.toString().trim()
                     if (name.isBlank()) { nameInput.error = "اكتب اسمك"; return@setOnClickListener }
-                    if (phone.length < 7) { phoneInput.error = "اكتب رقم هاتف صحيح"; return@setOnClickListener }
+                    if (phone.filter { it.isDigit() }.length < 7) { phoneInput.error = "اكتب رقم هاتف صحيح"; return@setOnClickListener }
                     prefs.edit().putString("name", name).putString("phone", phone).apply()
-                    android.widget.Toast.makeText(this, "مرحبًا $name، نورت ESHRA SAT", android.widget.Toast.LENGTH_LONG).show()
-                    dialog.dismiss(); recreate()
+                    dialog.dismiss()
+                    showWelcomeSuccess(name)
                 }
             }
-            dialog.show()
         }
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
+    }
+
+    private fun showWelcomeSuccess(name: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(22)); background = rounded(surface, 26)
+        }
+        card.addView(TextView(this).apply {
+            text = "✓"; textSize = 34f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            background = gradient(intArrayOf(Color.rgb(34, 184, 130), Color.rgb(16, 128, 104)), 40)
+            layoutParams = LinearLayout.LayoutParams(dp(70), dp(70)).apply { gravity = Gravity.CENTER; bottomMargin = dp(14) }
+        })
+        card.addView(txt("أهلًا $name!", 22f, ink, true).apply { gravity = Gravity.CENTER })
+        card.addView(txt("تم حفظ بياناتك بنجاح. نورت ESHRA SAT", 13f, muted, false).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(14))
+        })
+        val done = androidx.appcompat.app.AlertDialog.Builder(this).setView(card).setCancelable(false).create()
+        card.addView(pill("متابعة", soft, accent).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+            setOnClickListener { done.dismiss(); recreate() }
+        })
+        done.show()
+        done.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        done.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), -2)
     }
 
     /** Modern engine chooser used by both home shortcuts before opening the system file picker. */

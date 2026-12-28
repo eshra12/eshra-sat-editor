@@ -602,7 +602,7 @@ class MainActivity : AppCompatActivity() {
         )
         AlertDialog.Builder(this)
             .setTitle("الترتيب التلقائي")
-            .setMessage("سيتم ترتيب القائمة الكاملة وحفظ الترتيب الجديد داخل الملف، وليس ترتيب النتائج الظاهرة فقط.")
+            .setMessage(if (selectedChannelIds.isEmpty()) "سيتم ترتيب كل القنوات في الملف." else "سيتم ترتيب ${selectedChannelIds.size} قناة محددة فقط، مع إبقاء بقية القنوات في أماكنها.")
             .setItems(options) { _, which ->
                 val collator = Collator.getInstance(Locale("ar")).apply {
                     strength = Collator.PRIMARY
@@ -610,20 +610,17 @@ class MainActivity : AppCompatActivity() {
                 val nameComparator = Comparator<ChannelItem> { a, b ->
                     collator.compare(SunplusCodec.cleanDisplayName(a.name), SunplusCodec.cleanDisplayName(b.name))
                 }
-                when (which) {
-                    0 -> allChannels.sortWith(nameComparator)
-                    1 -> allChannels.sortWith(compareBy<ChannelItem>({ it.satellite.lowercase(Locale.ROOT) }).thenComparator { a, b -> nameComparator.compare(a, b) })
-                    2 -> allChannels.sortWith(compareBy<ChannelItem>({ if (it.channelType.equals("TV", true)) 0 else 1 }).thenComparator { a, b -> nameComparator.compare(a, b) })
-                    3 -> allChannels.sortWith(
-                        compareBy<ChannelItem>({ it.satellite.lowercase(Locale.ROOT) }, { if (it.channelType.equals("TV", true)) 0 else 1 })
-                            .thenComparator { a, b -> nameComparator.compare(a, b) }
-                    )
+                val comparator = when (which) {
+                    0 -> nameComparator
+                    1 -> compareBy<ChannelItem>({ it.satellite.lowercase(Locale.ROOT) }).thenComparator { a, b -> nameComparator.compare(a, b) }
+                    2 -> compareBy<ChannelItem>({ if (it.channelType.equals("TV", true)) 0 else 1 }).thenComparator { a, b -> nameComparator.compare(a, b) }
+                    else -> compareBy<ChannelItem>({ it.satellite.lowercase(Locale.ROOT) }, { if (it.channelType.equals("TV", true)) 0 else 1 })
+                        .thenComparator { a, b -> nameComparator.compare(a, b) }
                 }
-                rebuildChannelPositions()
-                applyFilters()
-                recyclerChannels.scrollToPosition(0)
-                tvStatus.text = "تم تطبيق الترتيب التلقائي — راجع القائمة قبل الحفظ"
-                Toast.makeText(this, "تم ترتيب ${allChannels.size} قناة. احفظ الملف لتثبيت الترتيب.", Toast.LENGTH_LONG).show()
+                val targets = operationTargets()
+                sortOnlyTargets(targets, comparator)
+                tvStatus.text = "تم تطبيق الترتيب التلقائي — ${targets.size} قناة"
+                Toast.makeText(this, "تم ترتيب ${targets.size} قناة. احفظ الملف لتثبيت الترتيب.", Toast.LENGTH_LONG).show()
             }
             .setNegativeButton("إلغاء", null)
             .show()
@@ -655,11 +652,11 @@ class MainActivity : AppCompatActivity() {
         tools.forEach { (title, symbol, action) ->
             val chip = TextView(this).apply {
                 text = "$symbol  $title"
-                textSize = 10.5f
+                textSize = 12f
                 maxLines = 1
                 gravity = android.view.Gravity.CENTER
                 setTextColor(getColor(R.color.text_primary))
-                setPadding(dpUi(3), 0, dpUi(3), 0)
+                setPadding(dpUi(5), 0, dpUi(5), 0)
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(getColor(R.color.surface_card_alt))
                     cornerRadius = dpUi(9).toFloat()
@@ -682,7 +679,7 @@ class MainActivity : AppCompatActivity() {
                         6 -> sortByCategory()
                         7 -> sortBySatelliteList()
                         8 -> bulkArabize()
-                        9 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
+                        9 -> { val targets = operationTargets(); sortOnlyTargets(targets, compareBy { it.name.lowercase(Locale.ROOT) }) }
                         10 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
                         11 -> showSatelliteManager()
                         12 -> showHdTool()
@@ -693,7 +690,7 @@ class MainActivity : AppCompatActivity() {
             }
             grid.addView(chip, android.widget.GridLayout.LayoutParams().apply {
                 width = 0
-                height = dpUi(30)
+                height = dpUi(34)
                 columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
                 setMargins(dpUi(2), dpUi(2), dpUi(2), dpUi(2))
             })
@@ -749,7 +746,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 addView(icon, LinearLayout.LayoutParams(42, 42))
                 val label = TextView(this@MainActivity).apply {
-                    text = item.first; textSize = 13f; setTextColor(0xFF29283A.toInt())
+                    text = item.first; textSize = 14.5f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(0xFF202B3B.toInt())
                     gravity = android.view.Gravity.RIGHT or android.view.Gravity.CENTER_VERTICAL
                     setPadding(12, 0, 4, 0)
                 }
@@ -761,7 +758,7 @@ class MainActivity : AppCompatActivity() {
                     0 -> cleanAllNames(); 1 -> removeAllTatweel(); 2 -> bulkTatweel(); 3 -> showDuplicateReport()
                     4 -> compareFileLauncher.launch(arrayOf("*/*")); 5 -> showReceiverPreview()
                     6 -> sortByCategory(); 7 -> sortBySatelliteList(); 8 -> bulkArabize()
-                    9 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
+                    9 -> { val targets = operationTargets(); sortOnlyTargets(targets, compareBy { it.name.lowercase(Locale.ROOT) }) }
                     10 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
                     11 -> showSatelliteManager(); 12 -> showHdTool(); 13 -> satelliteDonorLauncher.launch(arrayOf("*/*")); 14 -> showAutoSortDialog()
                 }
@@ -861,8 +858,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Bulk tools operate on checked channels; with no checked rows they operate on all editable channels. */
+    private fun operationTargets(): List<ChannelItem> = allChannels.filter {
+        it.editable && (selectedChannelIds.isEmpty() || selectedChannelIds.contains(it.id))
+    }
+
+    private fun sortOnlyTargets(targets: List<ChannelItem>, comparator: Comparator<ChannelItem>) {
+        if (targets.isEmpty()) return
+        val ids = targets.map { it.id }.toSet()
+        val sorted = targets.sortedWith(comparator)
+        var cursor = 0
+        for (index in allChannels.indices) {
+            if (ids.contains(allChannels[index].id)) allChannels[index] = sorted[cursor++]
+        }
+        rebuildChannelPositions(); applyFilters(); recyclerChannels.scrollToPosition(0)
+    }
+
     private fun showHdTool() {
-        val targets = allChannels.filter { it.editable && (selectedChannelIds.isEmpty() || selectedChannelIds.contains(it.id)) }
+        val targets = operationTargets()
         if (targets.isEmpty()) {
             Toast.makeText(this, "لا توجد قنوات قابلة للتعديل", Toast.LENGTH_SHORT).show()
             return
@@ -892,7 +905,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun cleanAllNames() {
         var changed = 0
-        allChannels.filter { it.editable }.forEach { ch ->
+        operationTargets().forEach { ch ->
             val clean = SunplusCodec.cleanDisplayName(ch.name)
                 .replace(Regex("\\s+"), " ")
                 .replace(Regex("[|]+"), " ")
@@ -905,7 +918,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun removeAllTatweel() {
         var changed = 0
-        allChannels.filter { it.editable }.forEach { ch ->
+        operationTargets().forEach { ch ->
             val clean = ch.name.replace("ـ", "")
             if (clean != ch.name) { ch.name = clean; changed++ }
         }
@@ -917,7 +930,7 @@ class MainActivity : AppCompatActivity() {
         val purple = android.graphics.Color.rgb(124, 76, 218)
         val pale = android.graphics.Color.rgb(237, 229, 250)
         val ink = android.graphics.Color.rgb(74, 55, 105)
-        val arabicChannels = (targetsInput ?: allChannels).filter { it.editable && SunplusCodec.hasArabicLetters(it.name) }
+        val arabicChannels = (targetsInput ?: operationTargets()).filter { it.editable && SunplusCodec.hasArabicLetters(it.name) }
         val samples = arabicChannels.take(5)
         val avg = if (arabicChannels.isEmpty()) 0 else arabicChannels.map { it.name.length }.average().toInt()
         val maxLen = arabicChannels.maxOfOrNull { it.name.length } ?: 0
@@ -1049,7 +1062,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showDuplicateReport() {
-        val groups = allChannels.filter { it.editable }
+        val groups = operationTargets()
             .groupBy { it.name.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim() }
             .filter { it.key.isNotBlank() && it.value.size > 1 }
         val report = if (groups.isEmpty()) "لم يتم العثور على أسماء مكررة." else groups.entries.take(80).joinToString("\n") { (name, items) ->
@@ -1203,21 +1216,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sortByCategory() {
-        allChannels.sortWith(compareBy<ChannelItem>({ when (it.channelType) { "TV" -> 0; "RADIO" -> 1; else -> 2 } }, { it.name.lowercase(Locale.ROOT) }))
-        applyFilters(); recyclerChannels.scrollToPosition(0)
-        tvStatus.text = "تم الترتيب حسب التصنيف — راجع القائمة قبل الحفظ"
+        val targets = operationTargets()
+        sortOnlyTargets(targets, compareBy<ChannelItem>({ when (it.channelType) { "TV" -> 0; "RADIO" -> 1; else -> 2 } }, { it.name.lowercase(Locale.ROOT) }))
+        tvStatus.text = "تم الترتيب حسب التصنيف — ${targets.size} قناة"
     }
 
     private fun sortBySatelliteList() {
+        val targets = operationTargets()
         val order = satelliteOptions.drop(1).withIndex().associate { it.value to it.index }
-        allChannels.sortWith(compareBy<ChannelItem>({ order[it.satellite] ?: Int.MAX_VALUE }, { it.name.lowercase(Locale.ROOT) }))
-        applyFilters(); recyclerChannels.scrollToPosition(0)
-        tvStatus.text = "تم الترتيب حسب قائمة الأقمار — راجع القائمة قبل الحفظ"
+        sortOnlyTargets(targets, compareBy<ChannelItem>({ order[it.satellite] ?: Int.MAX_VALUE }, { it.name.lowercase(Locale.ROOT) }))
+        tvStatus.text = "تم الترتيب حسب قائمة الأقمار — ${targets.size} قناة"
     }
 
     private fun bulkArabize() {
         var changed = 0
-        allChannels.filter { it.editable }.forEach { ch ->
+        operationTargets().forEach { ch ->
             val value = SunplusCodec.autoArabize(ch.name)
             if (value != ch.name) { ch.name = value; changed++ }
         }
