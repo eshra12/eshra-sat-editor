@@ -640,7 +640,8 @@ class MainActivity : AppCompatActivity() {
             Triple("تعريب تلقائي", "ع", 8),
             Triple("ترتيب الاسم", "A↕", 9),
             Triple("إلغاء التحديد", "☆", 10),
-            Triple("إدارة الأقمار", "🛰", 11)
+            Triple("إدارة الأقمار", "🛰", 11),
+            Triple("أداة HD", "HD", 12)
         )
         tools.forEach { (title, symbol, action) ->
             val chip = TextView(this).apply {
@@ -675,6 +676,7 @@ class MainActivity : AppCompatActivity() {
                         9 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
                         10 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
                         11 -> showSatelliteManager()
+                        12 -> showHdTool()
                     }
                 }
             }
@@ -705,7 +707,8 @@ class MainActivity : AppCompatActivity() {
             "التعريب التلقائي" to "ع",
             "ترتيب حسب اسم القناة" to "A↕",
             "إلغاء كل المحددات" to "☆",
-            "إدارة الأقمار وترتيبها" to "🛰"
+            "إدارة الأقمار وترتيبها" to "🛰",
+            "إضافة / إزالة HD" to "HD"
         )
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 12, 18, 8) }
         val heading = TextView(this).apply {
@@ -747,7 +750,7 @@ class MainActivity : AppCompatActivity() {
                     6 -> sortByCategory(); 7 -> sortBySatelliteList(); 8 -> bulkArabize()
                     9 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
                     10 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
-                    11 -> showSatelliteManager()
+                    11 -> showSatelliteManager(); 12 -> showHdTool()
                 }
             }
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -760,6 +763,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var toolsDialog: AlertDialog
+
+
+    private fun showHdTool() {
+        val targets = allChannels.filter { it.editable && (selectedChannelIds.isEmpty() || selectedChannelIds.contains(it.id)) }
+        if (targets.isEmpty()) {
+            Toast.makeText(this, "لا توجد قنوات قابلة للتعديل", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("أداة HD • ${targets.size} قناة")
+            .setItems(arrayOf("إضافة HD إلى أسماء القنوات", "إزالة HD من أسماء القنوات")) { dialog, choice ->
+                var changed = 0
+                targets.forEach { channel ->
+                    val old = channel.name
+                    val updated = if (choice == 0) {
+                        if (Regex("(?i)(^|\\s)HD($|\\s)").containsMatchIn(old)) old else "$old HD"
+                    } else {
+                        old.replace(Regex("(?i)\\s*HD\\s*"), " ").trim().replace(Regex("\\s{2,}"), " ")
+                    }
+                    if (updated != old) { channel.name = updated; changed++ }
+                }
+                rebuildChannelPositions()
+                applyFilters()
+                Toast.makeText(this, if (choice == 0) "تمت إضافة HD إلى $changed قناة" else "تمت إزالة HD من $changed قناة", Toast.LENGTH_LONG).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
 
     private fun cleanAllNames() {
         var changed = 0
