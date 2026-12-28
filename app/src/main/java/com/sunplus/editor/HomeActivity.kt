@@ -52,8 +52,8 @@ class HomeActivity : AppCompatActivity() {
         hero.addView(heroActions); content.addView(hero)
 
         content.addView(section("المحررات", "اختار نوع الملف"))
-        content.addView(editorCard("SUNPLUS", "محرر صن بلص", "BIN / ABS • DB15 / DB15S", "تحرير القنوات الفضائية وترتيبها وتعديل بياناتها", "▤", Color.rgb(87, 61, 137), "الأكثر استخدامًا") { openSunplus() })
-        content.addView(editorCard("M3U • M3U8", "محرر قوائم IPTV", "PLAYLIST • M3U / M3U8", "إضافة القنوات وروابط البث، تعديل الأسماء والنقل الجماعي", "▶", accent, "محرر مستقل") {
+        content.addView(editorCard("SUNPLUS", "محرر صن بلص", "BIN / ABS • DB15 / DB15S", "تحرير القنوات الفضائية وترتيبها وتعديل بياناتها", "▤", Color.rgb(87, 61, 137), "الأكثر استخدامًا", action = { openSunplus() }))
+        content.addView(editorCard("M3U • M3U8", "محرر قوائم IPTV", "PLAYLIST • M3U / M3U8", "إضافة القنوات وروابط البث، تعديل الأسماء والنقل الجماعي", "▶", accent, "محرر مستقل", action = {
             try {
                 startActivity(Intent(this, M3uEditorActivity::class.java))
             } catch (e: Throwable) {
@@ -64,7 +64,7 @@ class HomeActivity : AppCompatActivity() {
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("M3U error", details))
                 }.setNegativeButton("إغلاق", null).show()
             }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        }, params = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }))
 
         val footer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(surface, 18); setPadding(dp(14), dp(14), dp(14), dp(14)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) } }
         footer.addView(txt("أدواتك في مكان واحد", 15f, ink, true).apply { gravity = Gravity.CENTER })
