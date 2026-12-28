@@ -624,52 +624,65 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildToolsGrid() {
         val grid = findViewById<android.widget.GridLayout>(R.id.toolsGrid)
-        grid.columnCount = 2
-        // Keep only the requested Arabic tatweel tool in the tools panel.
+        // Compact three-column glass tool palette: all editing actions stay visible
+        // while using substantially less vertical space than the former tall hub.
+        grid.removeAllViews()
+        grid.columnCount = 3
         val tools = listOf(
-            Triple("التطويل العربي", "ـ", 2)
+            Triple("تنظيف الأسماء", "✦", 0),
+            Triple("إزالة التطويل", "×", 1),
+            Triple("تطويل عربي", "ـ", 2),
+            Triple("المكرر", "▦", 3),
+            Triple("مطابقة ملفين", "⇄", 4),
+            Triple("معاينة الرسيفر", "▣", 5),
+            Triple("TV / Radio", "☷", 6),
+            Triple("ترتيب الأقمار", "↕", 7),
+            Triple("تعريب تلقائي", "ع", 8),
+            Triple("ترتيب الاسم", "A↕", 9),
+            Triple("إلغاء التحديد", "☆", 10),
+            Triple("إدارة الأقمار", "🛰", 11)
         )
         tools.forEach { (title, symbol, action) ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(dpUi(12), dpUi(9), dpUi(12), dpUi(9))
+            val chip = TextView(this).apply {
+                text = "$symbol  $title"
+                textSize = 10.5f
+                maxLines = 1
+                gravity = android.view.Gravity.CENTER
+                setTextColor(getColor(R.color.text_primary))
+                setPadding(dpUi(3), 0, dpUi(3), 0)
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(getColor(R.color.surface_card)); cornerRadius = dpUi(14).toFloat()
+                    setColor(getColor(R.color.surface_card_alt))
+                    cornerRadius = dpUi(9).toFloat()
                     setStroke(dpUi(1), getColor(R.color.stroke_subtle))
                 }
-                val icon = TextView(this@MainActivity).apply {
-                    text = symbol; textSize = 19f; gravity = android.view.Gravity.CENTER
-                    setTextColor(getColor(R.color.accent_cyan))
-                    background = android.graphics.drawable.GradientDrawable().apply { setColor(getColor(R.color.surface_card_alt)); cornerRadius = dpUi(11).toFloat() }
-                }
-                addView(icon, LinearLayout.LayoutParams(dpUi(40), dpUi(40)))
-                addView(TextView(this@MainActivity).apply {
-                    text = title; textSize = 13f; setTextColor(getColor(R.color.text_primary))
-                    gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.RIGHT
-                    setPadding(dpUi(12), 0, dpUi(4), 0)
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(TextView(this@MainActivity).apply { text = "‹"; textSize = 25f; setTextColor(getColor(R.color.text_secondary)) })
-                isClickable = true; isFocusable = true
+                isClickable = true
+                isFocusable = true
                 setOnClickListener {
-                    if (allChannels.isEmpty()) { Toast.makeText(this@MainActivity, "افتح ملف قنوات أولاً", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                    if (allChannels.isEmpty()) {
+                        Toast.makeText(this@MainActivity, "افتح ملف قنوات أولاً", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
                     when (action) {
-                        0 -> cleanAllNames(); 1 -> removeAllTatweel(); 2 -> bulkTatweel()
-                        3 -> showDuplicateReport(); 4 -> compareFileLauncher.launch(arrayOf("*/*"))
-                        5 -> showReceiverPreview(); 6 -> sortByCategory(); 7 -> sortBySatelliteList()
-                        8 -> bulkArabize(); 9 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
-                        12 -> showSatelliteManager()
-                        16 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
-                        else -> Toast.makeText(this@MainActivity, "الأداة غير متاحة لهذا النوع من الملفات حالياً", Toast.LENGTH_SHORT).show()
+                        0 -> cleanAllNames()
+                        1 -> removeAllTatweel()
+                        2 -> bulkTatweel()
+                        3 -> showDuplicateReport()
+                        4 -> compareFileLauncher.launch(arrayOf("*/*"))
+                        5 -> showReceiverPreview()
+                        6 -> sortByCategory()
+                        7 -> sortBySatelliteList()
+                        8 -> bulkArabize()
+                        9 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
+                        10 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
+                        11 -> showSatelliteManager()
                     }
                 }
             }
-            grid.addView(row, android.widget.GridLayout.LayoutParams().apply {
+            grid.addView(chip, android.widget.GridLayout.LayoutParams().apply {
                 width = 0
-                height = android.widget.GridLayout.LayoutParams.WRAP_CONTENT
+                height = dpUi(30)
                 columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
-                setMargins(dpUi(3), dpUi(3), dpUi(3), dpUi(3))
+                setMargins(dpUi(2), dpUi(2), dpUi(2), dpUi(2))
             })
         }
     }
@@ -678,6 +691,8 @@ class MainActivity : AppCompatActivity() {
         if (allChannels.isEmpty()) {
             Toast.makeText(this, "افتح ملف قنوات أولاً", Toast.LENGTH_SHORT).show(); return
         }
+        // Full toolset restored; kept in a compact scrollable glass-style hub
+        // so the channel list keeps the maximum available vertical space.
         val tools = listOf(
             "تنظيف الأسماء والتنسيق" to "✓",
             "إزالة التطويل من الأسماء" to "×",
@@ -687,7 +702,10 @@ class MainActivity : AppCompatActivity() {
             "معاينة شاشة الرسيفر" to "▣",
             "ترتيب تلفزيون / راديو" to "☷",
             "ترتيب حسب الأقمار" to "↕",
-            "التعريب التلقائي" to "ع"
+            "التعريب التلقائي" to "ع",
+            "ترتيب حسب اسم القناة" to "A↕",
+            "إلغاء كل المحددات" to "☆",
+            "إدارة الأقمار وترتيبها" to "🛰"
         )
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 12, 18, 8) }
         val heading = TextView(this).apply {
@@ -701,20 +719,21 @@ class MainActivity : AppCompatActivity() {
         tools.forEachIndexed { index, item ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(14, 13, 14, 13)
+                setPadding(dpUi(9), dpUi(7), dpUi(9), dpUi(7))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (index % 2 == 0) 0xFFF9F8FF.toInt() else 0xFFFFFFFF.toInt())
-                    cornerRadius = 18f
+                    setColor(if (index % 2 == 0) 0xEAF4FAFF.toInt() else 0xDFFFFFFF.toInt())
+                    cornerRadius = dpUi(14).toFloat()
+                    setStroke(dpUi(1), 0x5584BFD8.toInt())
                 }
                 val icon = TextView(this@MainActivity).apply {
-                    text = item.second; textSize = 19f; gravity = android.view.Gravity.CENTER
-                    setTextColor(0xFF8050D8.toInt())
-                    background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFEDE5FF.toInt()); cornerRadius = 14f }
-                    setPadding(10, 8, 10, 8)
+                    text = item.second; textSize = 16f; gravity = android.view.Gravity.CENTER
+                    setTextColor(0xFF1687A8.toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(0x3327B9D6.toInt()); cornerRadius = dpUi(11).toFloat() }
+                    setPadding(dpUi(6), dpUi(5), dpUi(6), dpUi(5))
                 }
                 addView(icon, LinearLayout.LayoutParams(42, 42))
                 val label = TextView(this@MainActivity).apply {
-                    text = item.first; textSize = 15f; setTextColor(0xFF29283A.toInt())
+                    text = item.first; textSize = 13f; setTextColor(0xFF29283A.toInt())
                     gravity = android.view.Gravity.RIGHT or android.view.Gravity.CENTER_VERTICAL
                     setPadding(12, 0, 4, 0)
                 }
@@ -726,10 +745,13 @@ class MainActivity : AppCompatActivity() {
                     0 -> cleanAllNames(); 1 -> removeAllTatweel(); 2 -> bulkTatweel(); 3 -> showDuplicateReport()
                     4 -> compareFileLauncher.launch(arrayOf("*/*")); 5 -> showReceiverPreview()
                     6 -> sortByCategory(); 7 -> sortBySatelliteList(); 8 -> bulkArabize()
+                    9 -> { allChannels.sortBy { it.name.lowercase(Locale.ROOT) }; rebuildChannelPositions(); applyFilters() }
+                    10 -> { selectedChannelIds.clear(); adapter.notifyDataSetChanged(); updateSelectionStatus() }
+                    11 -> showSatelliteManager()
                 }
             }
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.bottomMargin = 5
+            lp.bottomMargin = dpUi(4)
             list.addView(row, lp)
         }
         scroll.addView(list); root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
