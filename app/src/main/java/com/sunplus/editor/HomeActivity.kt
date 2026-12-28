@@ -120,26 +120,32 @@ class HomeActivity : AppCompatActivity() {
         panel.addView(txt("بياناتك تُحفظ على هذا الجهاز لعرض الترحيب بك", 11f, muted, false).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(14))
         })
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(panel).setCancelable(false)
-            .setPositiveButton("ابدأ الاستخدام", null).create()
-        dialog.setOnShowListener {
-            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).apply {
-                textSize = 15f
-                setTextColor(if (darkTheme) Color.rgb(12, 28, 42) else Color.WHITE)
-                background = gradient(intArrayOf(accent, Color.rgb(0, 93, 174)), 14)
-                setPadding(dp(22), dp(10), dp(22), dp(10))
-                setOnClickListener {
-                    val name = nameInput.text.toString().trim()
-                    val phone = phoneInput.text.toString().trim()
-                    if (name.isBlank()) { nameInput.error = "اكتب اسمك"; return@setOnClickListener }
-                    if (phone.filter { it.isDigit() }.length < 7) { phoneInput.error = "اكتب رقم هاتف صحيح"; return@setOnClickListener }
-                    prefs.edit().putString("name", name).putString("phone", phone).apply()
-                    dialog.dismiss()
-                    showWelcomeSuccess(name)
-                }
+        val startButton = TextView(this).apply {
+            text = "ابدأ الاستخدام  ←"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(accent, Color.rgb(0, 91, 174))).apply {
+                cornerRadius = dp(17).toFloat()
+                setStroke(dp(1), if (darkTheme) Color.rgb(105, 221, 240) else Color.rgb(0, 112, 177))
             }
+            elevation = dp(4).toFloat()
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(2) }
+        }
+        panel.addView(startButton)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(panel).setCancelable(false).create()
+        startButton.setOnClickListener {
+            val name = nameInput.text.toString().trim()
+            val phone = phoneInput.text.toString().trim()
+            if (name.isBlank()) { nameInput.error = "اكتب اسمك"; return@setOnClickListener }
+            if (phone.filter { it.isDigit() }.length < 7) { phoneInput.error = "اكتب رقم هاتف صحيح"; return@setOnClickListener }
+            prefs.edit().putString("name", name).putString("phone", phone).apply()
+            dialog.dismiss()
+            showWelcomeSuccess(name)
         }
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)

@@ -12,4 +12,8 @@
     <color name="stroke_subtle">#344B63</color>
     <color name="pill_bg">#1B3549</color>
     <color name="bg_light">#0A111B</color>
+    <color name="file_info_start">#163B55</color>
+    <color name="file_info_end">#1B2D43</color>
+    <color name="file_info_text">#E4F6FF</color>
+    <color name="file_info_stroke">#376A87</color>
 </resources>
