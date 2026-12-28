@@ -127,7 +127,8 @@ class SubscriptionActivity : AppCompatActivity() {
                             stateTitle.setTextColor(Color.rgb(74, 222, 128))
                             stateBody.text = "تقدر تستخدم التطبيق خلال الفترة التجريبية.\n${if (endDate.isNotBlank()) "تنتهي: $endDate" else ""}"
                             progress.text = "تم التحقق بنجاح"
-                            setResult(RESULT_OK, intent.putExtra("access_status", status)); finish()
+                            // Keep this screen open so the user can read the active status.
+                            setResult(RESULT_OK, intent.putExtra("access_status", status))
                         }
                         "subscribed", "active" -> {
                             stateTitle.text = "الاشتراك فعّال ✓"
@@ -135,7 +136,8 @@ class SubscriptionActivity : AppCompatActivity() {
                             val plan = details.optString("plan_name", details.optString("name", "اشتراك نشط"))
                             stateBody.text = "$plan\n${if (endDate.isNotBlank()) "تاريخ الانتهاء: $endDate" else "اشتراكك متاح."}"
                             progress.text = "تم التحقق بنجاح"
-                            setResult(RESULT_OK, intent.putExtra("access_status", status)); finish()
+                            // Keep this screen open so the user can read the active status.
+                            setResult(RESULT_OK, intent.putExtra("access_status", status))
                         }
                         "blocked" -> showDenied("الجهاز محظور", "تم إيقاف هذا الجهاز من لوحة الإدارة. تواصل مع الإدارة لإعادة تفعيله.")
                         "disabled" -> showDenied("الجهاز موقوف", "حالة الجهاز موقوفة حاليًا. تواصل مع الإدارة.")
