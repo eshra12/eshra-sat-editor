@@ -24,7 +24,18 @@ class M3uEditorActivity : AppCompatActivity() {
     private lateinit var count: TextView
     private lateinit var search: EditText
     private var playlistHeader = "#EXTM3U"
-    private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { readPlaylist(it) } }
+    private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { selected ->
+            val displayName = queryDisplayName(selected).orEmpty()
+            val extension = displayName.substringAfterLast('.', "").lowercase()
+            if (extension !in setOf("m3u", "m3u8")) {
+                AlertDialog.Builder(this)
+                    .setTitle("نوع الملف غير مدعوم")
+                    .setMessage("محرك M3U يقبل ملفات قوائم التشغيل بصيغة .m3u أو .m3u8 فقط.\n\nالملف المحدد: ${displayName.ifBlank { "ملف بدون امتداد معروف" }}")
+                    .setPositiveButton("حسنًا", null).show()
+            } else readPlaylist(selected)
+        }
+    }
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-mpegURL")) { uri -> uri?.let { writePlaylist(it) } }
     private val blue get() = if (dark) Color.rgb(74, 216, 232) else Color.rgb(8, 126, 155)
     private val accentGold = Color.rgb(214, 164, 58)
@@ -53,7 +64,13 @@ class M3uEditorActivity : AppCompatActivity() {
             window.statusBarColor = pageColor
             window.navigationBarColor = pageColor
             window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(12)); setBackgroundColor(pageColor) }
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(12))
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    if (dark) intArrayOf(Color.rgb(7,13,23), Color.rgb(18,31,48), Color.rgb(8,18,29))
+                    else intArrayOf(Color.rgb(242,248,253), Color.rgb(225,238,249), Color.rgb(246,250,255))).apply { cornerRadius = dp(24).toFloat() }
+            }
             val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             val back = button("‹  رجوع", Color.WHITE, ink).apply { setOnClickListener { finish() } }
             top.addView(back)
@@ -109,6 +126,14 @@ class M3uEditorActivity : AppCompatActivity() {
             render(); toast("تم فتح ${channels.size} قناة")
         } catch (e: Exception) { toast("تعذر فتح القائمة: ${e.message ?: "ملف غير صالح"}") }
     }
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) { null }
+    }
+
     private fun writePlaylist(uri: Uri) {
         try { contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { out -> out.write(playlistHeader); out.newLine(); channels.forEach { c -> out.write(c.extinf.substringBeforeLast(',', c.extinf) + "," + c.name); out.newLine(); out.write(c.url); out.newLine() } }; toast("تم حفظ القائمة") }
         catch(e:Exception){ toast("فشل الحفظ: ${e.message}") }
@@ -119,7 +144,12 @@ class M3uEditorActivity : AppCompatActivity() {
         val filtered=channels.withIndex().filter { it.value.name.contains(q,true) || it.value.url.contains(q,true) }
         if(::count.isInitialized) count.text="القنوات: ${channels.size}  •  المعروض: ${filtered.size}"
         filtered.forEach { (index,c) ->
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=rounded(cardColor,18); elevation=dp(2).toFloat(); setPadding(dp(12),dp(10),dp(12),dp(10)) }
+            val card=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                background=rounded(cardColor,18)
+                elevation=dp(3).toFloat()
+                setPadding(dp(12),dp(10),dp(12),dp(10))
+            }
             val titleRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
             val check=CheckBox(this).apply {
                 buttonTintList=android.content.res.ColorStateList.valueOf(if (dark) accentGold else blue)
@@ -186,7 +216,7 @@ class M3uEditorActivity : AppCompatActivity() {
         val shade = if (dark) Color.rgb(25, 43, 62) else Color.rgb(235, 244, 250)
         colors = intArrayOf(color, blend(color, shade))
         orientation = GradientDrawable.Orientation.TL_BR
-        setStroke(dp(1), if(dark) Color.rgb(54,78,100) else Color.rgb(199,216,231))
+        setStroke(dp(1), if(dark) Color.rgb(73,105,132) else Color.rgb(181,207,229))
     }
     private fun blend(a:Int,b:Int):Int { val ratio=0.20f; return Color.rgb((Color.red(a)*(1-ratio)+Color.red(b)*ratio).toInt(),(Color.green(a)*(1-ratio)+Color.green(b)*ratio).toInt(),(Color.blue(a)*(1-ratio)+Color.blue(b)*ratio).toInt()) }
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
