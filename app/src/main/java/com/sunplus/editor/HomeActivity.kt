@@ -52,15 +52,56 @@ class HomeActivity : AppCompatActivity() {
         hero.addView(heroActions); content.addView(hero)
 
         content.addView(section("المحررات", "اختار نوع الملف"))
-        content.addView(editorCard("SUNPLUS", "محرر صن بلص", "BIN / ABS • DB15 / DB15S", "تحرير القنوات الفضائية وترتيبها وتعديل بياناتها", "▤", Color.rgb(87, 61, 137), "الأكثر استخدامًا", { openSunplus() }))
-
-        content.addView(editorCard("M3U • M3U8", "محرر قوائم IPTV", "PLAYLIST • M3U / M3U8", "إضافة القنوات وروابط البث، تعديل الأسماء والنقل الجماعي", "▶", accent, "محرر مستقل", { startActivity(Intent(this, M3uEditorActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }))
+        content.addView(editorCard("SUNPLUS", "محرر صن بلص", "BIN / ABS • DB15 / DB15S", "تحرير القنوات الفضائية وترتيبها وتعديل بياناتها", "▤", Color.rgb(87, 61, 137), "الأكثر استخدامًا") { openSunplus() })
+        content.addView(editorCard("M3U • M3U8", "محرر قوائم IPTV", "PLAYLIST • M3U / M3U8", "إضافة القنوات وروابط البث، تعديل الأسماء والنقل الجماعي", "▶", accent, "محرر مستقل") {
+            try {
+                startActivity(Intent(this, M3uEditorActivity::class.java))
+            } catch (e: Throwable) {
+                val details = android.util.Log.getStackTraceString(e)
+                java.io.File(filesDir, "eshra_crash_log.txt").writeText("M3U launch failure\\n\\n$details", Charsets.UTF_8)
+                android.app.AlertDialog.Builder(this).setTitle("تعذر فتح محرر M3U").setMessage(details).setPositiveButton("نسخ الخطأ") { _, _ ->
+                    val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("M3U error", details))
+                }.setNegativeButton("إغلاق", null).show()
+            }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
         val footer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(surface, 18); setPadding(dp(14), dp(14), dp(14), dp(14)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) } }
         footer.addView(txt("أدواتك في مكان واحد", 15f, ink, true).apply { gravity = Gravity.CENTER })
         footer.addView(txt("ملفات القنوات • التعديل • التصدير", 12f, muted, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
+        footer.addView(pill("عرض سجل خطأ التطبيق", soft, ink).apply {
+            setOnClickListener {
+                val logFile = java.io.File(filesDir, "eshra_crash_log.txt")
+                val logText = if (logFile.exists()) logFile.readText(Charsets.UTF_8) else "لا يوجد سجل أخطاء بعد. اضغط على كارت M3U حتى يحدث الخروج، ثم افتح التطبيق مرة أخرى واضغط هنا."
+                android.app.AlertDialog.Builder(this@HomeActivity)
+                    .setTitle("سجل الأعطال")
+                    .setMessage(logText)
+                    .setPositiveButton("نسخ السجل") { _, _ ->
+                        val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ESHRA SAT crash log", logText))
+                        android.widget.Toast.makeText(this@HomeActivity, "تم نسخ السجل؛ الصقه هنا في المحادثة", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    .setNegativeButton("إغلاق", null)
+                    .show()
+            }
+        })
         content.addView(footer)
         setContentView(scroll)
+        val crashFile = java.io.File(filesDir, "eshra_crash_log.txt")
+        if (crashFile.exists()) {
+            val crashText = crashFile.readText(Charsets.UTF_8)
+            crashFile.delete()
+            android.os.Handler(mainLooper).post {
+                if (!isFinishing) android.app.AlertDialog.Builder(this)
+                    .setTitle("تم تسجيل خطأ سابق")
+                    .setMessage(crashText)
+                    .setPositiveButton("نسخ الخطأ") { _, _ ->
+                        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("ESHRA SAT crash", crashText))
+                        android.widget.Toast.makeText(this, "تم النسخ، الصقه هنا", android.widget.Toast.LENGTH_LONG).show()
+                    }.setNegativeButton("إغلاق", null).show()
+            }
+        }
     }
 
     private fun switchTheme() {

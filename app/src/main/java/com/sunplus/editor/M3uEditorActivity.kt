@@ -46,32 +46,42 @@ class M3uEditorActivity : AppCompatActivity() {
         setTheme(if (theme == "dark") R.style.Theme_SunplusEditor_Dark else R.style.Theme_SunplusEditor_Light)
         applyColors(theme == "dark")
         super.onCreate(savedInstanceState)
-        window.statusBarColor = pageColor
-        window.navigationBarColor = pageColor
-        window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(12)); setBackgroundColor(pageColor) }
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val back = button("‹  رجوع", Color.WHITE, ink).apply { setOnClickListener { finish() } }
-        top.addView(back)
-        top.addView(text("محرر M3U / M3U8", 21f, ink, true), LinearLayout.LayoutParams(0,-2,1f).apply { gravity = Gravity.END })
-        root.addView(top)
-        root.addView(text("تحرير قوائم القنوات", 13f, muted, false).apply { gravity = Gravity.END; setPadding(0,dp(6),0,dp(12)) })
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(button("فتح ملف", blue, Color.WHITE).apply { setOnClickListener { openFile.launch(arrayOf("*/*")) } }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6) })
-        actions.addView(button("حفظ / تصدير", Color.WHITE, ink).apply { setOnClickListener { if(channels.isEmpty()) toast("افتح قائمة أولًا") else saveFile.launch("ESHRA_SAT_playlist.m3u8") } }, LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(actions)
-        val editActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        editActions.addView(button("＋ إضافة قناة", blue, Color.WHITE).apply { setOnClickListener { addChannel() } }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6); topMargin=dp(8) })
-        editActions.addView(button("نقل جماعي", softBlue, if (dark) ink else blue).apply { setOnClickListener { bulkMove() } }, LinearLayout.LayoutParams(0,-2,1f).apply { topMargin=dp(8) })
-        root.addView(editActions)
-        search = EditText(this).apply { hint="ابحث عن قناة..."; setSingleLine(true); textSize=14f; setPadding(dp(12),dp(8),dp(12),dp(8)); background=rounded(cardColor,14); setTextColor(ink); setHintTextColor(muted); addTextChangedListener(SimpleWatcher { render() }) }
-        root.addView(search, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10); bottomMargin=dp(8) })
-        count = text("القنوات: 0", 14f, blue, true).apply { gravity=Gravity.END; setPadding(0,0,0,dp(8)) }; root.addView(count)
-        val scroll = ScrollView(this).apply { isFillViewport=false }
-        list = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        scroll.addView(list); root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
-        root.addView(text("تعديل الاسم والحذف والترتيب، مع الحفاظ على روابط البث.",12f,Color.GRAY,false).apply { gravity=Gravity.CENTER; setPadding(0,dp(8),0,0) })
-        setContentView(root); render()
+        try {
+            window.statusBarColor = pageColor
+            window.navigationBarColor = pageColor
+            window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(12)); setBackgroundColor(pageColor) }
+            val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            val back = button("‹  رجوع", Color.WHITE, ink).apply { setOnClickListener { finish() } }
+            top.addView(back)
+            top.addView(text("محرر M3U / M3U8", 21f, ink, true), LinearLayout.LayoutParams(0,-2,1f).apply { gravity = Gravity.END })
+            root.addView(top)
+            root.addView(text("تحرير قوائم القنوات", 13f, muted, false).apply { gravity = Gravity.END; setPadding(0,dp(6),0,dp(12)) })
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(button("فتح ملف", blue, Color.WHITE).apply { setOnClickListener { openFile.launch(arrayOf("*/*")) } }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6) })
+            actions.addView(button("حفظ / تصدير", Color.WHITE, ink).apply { setOnClickListener { if(channels.isEmpty()) toast("افتح قائمة أولًا") else saveFile.launch("ESHRA_SAT_playlist.m3u8") } }, LinearLayout.LayoutParams(0,-2,1f))
+            root.addView(actions)
+            val editActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            editActions.addView(button("＋ إضافة قناة", blue, Color.WHITE).apply { setOnClickListener { addChannel() } }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6); topMargin=dp(8) })
+            editActions.addView(button("نقل جماعي", softBlue, if (dark) ink else blue).apply { setOnClickListener { bulkMove() } }, LinearLayout.LayoutParams(0,-2,1f).apply { topMargin=dp(8) })
+            root.addView(editActions)
+            search = EditText(this).apply { hint="ابحث عن قناة..."; setSingleLine(true); textSize=14f; setPadding(dp(12),dp(8),dp(12),dp(8)); background=rounded(cardColor,14); setTextColor(ink); setHintTextColor(muted); addTextChangedListener(SimpleWatcher { render() }) }
+            root.addView(search, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10); bottomMargin=dp(8) })
+            count = text("القنوات: 0", 14f, blue, true).apply { gravity=Gravity.END; setPadding(0,0,0,dp(8)) }; root.addView(count)
+            val scroll = ScrollView(this).apply { isFillViewport=false }
+            list = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            scroll.addView(list); root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
+            root.addView(text("تعديل الاسم والحذف والترتيب، مع الحفاظ على روابط البث.",12f,Color.GRAY,false).apply { gravity=Gravity.CENTER; setPadding(0,dp(8),0,0) })
+            setContentView(root); render()
+        } catch (e: Throwable) {
+            val report = android.util.Log.getStackTraceString(e)
+            android.widget.TextView(this).apply {
+                text = "حدث خطأ أثناء فتح محرر M3U\n\n${e.javaClass.name}: ${e.message}\n\n$report"
+                textSize = 14f
+                setTextColor(android.graphics.Color.RED)
+                setPadding(24, 24, 24, 24)
+            }.also { setContentView(it) }
+        }
     }
 
     private fun readPlaylist(uri: Uri) {

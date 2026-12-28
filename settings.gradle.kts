@@ -12,5 +12,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "ESHRA_SAT"
+
+rootProject.name = "SunplusChannelEditor"
 include(":app")
