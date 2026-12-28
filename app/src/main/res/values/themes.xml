@@ -1,5 +1,6 @@
 <resources>
     <style name="Theme.SunplusEditor" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:alertDialogTheme">@style/ThemeOverlay.Sunplus.GlassDialog</item>
         <item name="colorPrimary">@color/accent_cyan</item>
         <item name="colorSecondary">@color/accent_emerald</item>
         <item name="colorSurface">@color/surface_card</item>
@@ -16,6 +17,7 @@
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Sunplus.GlassDialog</item>
     </style>
     <style name="Theme.SunplusEditor.Light" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="android:alertDialogTheme">@style/ThemeOverlay.Sunplus.GlassDialog</item>
         <item name="colorPrimary">@color/accent_cyan</item>
         <item name="colorSecondary">@color/accent_emerald</item>
         <item name="colorSurface">@color/surface_card</item>
@@ -31,6 +33,7 @@
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Sunplus.GlassDialog</item>
     </style>
     <style name="Theme.SunplusEditor.Dark" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="android:alertDialogTheme">@style/ThemeOverlay.Sunplus.GlassDialog</item>
         <item name="colorPrimary">@color/accent_cyan</item>
         <item name="colorSecondary">@color/accent_emerald</item>
         <item name="colorSurface">@color/surface_card</item>
@@ -43,6 +46,7 @@
         <item name="android:textColorSecondary">@color/text_secondary</item>
     </style>
     <style name="Theme.SunplusEditor.Black" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="android:alertDialogTheme">@style/ThemeOverlay.Sunplus.GlassDialog</item>
         <item name="colorPrimary">#4AD8E8</item>
         <item name="colorSecondary">#42D3B1</item>
         <item name="android:windowBackground">#070B11</item>
@@ -55,7 +59,8 @@
     <style name="ThemeOverlay.Sunplus.GlassDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
         <item name="colorSurface">#F3F8FC</item>
         <item name="colorOnSurface">#18334B</item>
-        <item name="android:windowBackground">#F3F8FC</item>
+        <item name="android:windowBackground">@drawable/bg_glass_dialog</item>
+        <item name="android:background">@drawable/bg_glass_dialog</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Sunplus.GlassDialog</item>
         <item name="buttonBarPositiveButtonStyle">@style/Widget.Sunplus.GlassDialogButton</item>
         <item name="buttonBarNegativeButtonStyle">@style/Widget.Sunplus.GlassDialogButton</item>
