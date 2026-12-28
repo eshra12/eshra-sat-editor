@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     private val globalOrder = HashMap<Int, Int>()
     private val satelliteOrder = HashMap<Int, Int>()
     private lateinit var tvSelectionStatus: TextView
+    private var selectionMoveBar: View? = null
     private lateinit var satAdapter: ArrayAdapter<String>
     private lateinit var adapter: ChannelAdapter
 
@@ -174,7 +175,34 @@ class MainActivity : AppCompatActivity() {
         (recyclerChannels.parent as? android.view.ViewGroup)?.let { parent ->
             val wrapper = parent as? FrameLayout
             wrapper?.addView(tvSelectionStatus, FrameLayout.LayoutParams(-1, dpUi(38), android.view.Gravity.TOP))
-            recyclerChannels.setPadding(recyclerChannels.paddingLeft, dpUi(38), recyclerChannels.paddingRight, recyclerChannels.paddingBottom)
+            recyclerChannels.setPadding(recyclerChannels.paddingLeft, dpUi(38), recyclerChannels.paddingRight, dpUi(62))
+            val moveBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(dpUi(8), dpUi(6), dpUi(8), dpUi(6))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (savedTheme == "dark") 0xEE202936.toInt() else 0xEEF7FAFF.toInt())
+                    cornerRadius = dpUi(18).toFloat()
+                    setStroke(dpUi(1), if (savedTheme == "dark") 0xFF53647A.toInt() else 0xFFB8D4E8.toInt())
+                }
+                visibility = View.GONE
+            }
+            val moveGroup = Button(this).apply {
+                text = "تحريك المجموعة"
+                setOnClickListener {
+                    val selected = allChannels.filter { selectedChannelIds.contains(it.id) && it.editable }
+                    if (selected.isNotEmpty()) showMoveGroupToNumberDialog(selected)
+                }
+            }
+            val moveUpGroup = Button(this).apply { text = "↑ خطوة"; setOnClickListener { shiftSelectedGroup(-1) } }
+            val moveDownGroup = Button(this).apply { text = "↓ خطوة"; setOnClickListener { shiftSelectedGroup(1) } }
+            moveBar.addView(moveUpGroup, LinearLayout.LayoutParams(0, dpUi(44), 0.8f).apply { marginEnd = dpUi(5) })
+            moveBar.addView(moveGroup, LinearLayout.LayoutParams(0, dpUi(44), 1.5f).apply { marginEnd = dpUi(5) })
+            moveBar.addView(moveDownGroup, LinearLayout.LayoutParams(0, dpUi(44), 0.8f))
+            wrapper?.addView(moveBar, FrameLayout.LayoutParams(-1, dpUi(56), android.view.Gravity.BOTTOM).apply {
+                leftMargin = dpUi(8); rightMargin = dpUi(8); bottomMargin = dpUi(6)
+            })
+            selectionMoveBar = moveBar
         }
 
         recyclerChannels.layoutManager = LinearLayoutManager(this)
@@ -1069,7 +1097,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateSelectionStatus() {
         if (!::tvSelectionStatus.isInitialized) return
-        tvSelectionStatus.text = "☑ ${selectedChannelIds.size} قناة محددة   •   اضغط لإجراءات المجموعة   •   ضغطة مطولة لتحديد الظاهر"
+        tvSelectionStatus.text = "☑ ${selectedChannelIds.size} قناة محددة   •   اضغط لإجراءات المجموعة"
+        selectionMoveBar?.visibility = if (selectedChannelIds.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun selectAllVisible() {
@@ -1267,6 +1296,25 @@ class MainActivity : AppCompatActivity() {
                 input.setText(plain)
             }
             .setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun shiftSelectedGroup(direction: Int) {
+        val selectedIds = selectedChannelIds.filter { id -> allChannels.any { it.id == id && it.editable } }.toSet()
+        if (selectedIds.isEmpty()) { Toast.makeText(this, "حدد مجموعة قنوات أولاً", Toast.LENGTH_SHORT).show(); return }
+        if (direction != -1 && direction != 1) return
+        pushUndoSnapshot()
+        if (direction < 0) {
+            for (i in 1 until allChannels.size) {
+                if (selectedIds.contains(allChannels[i].id) && !selectedIds.contains(allChannels[i - 1].id)) Collections.swap(allChannels, i, i - 1)
+            }
+        } else {
+            for (i in allChannels.lastIndex - 1 downTo 0) {
+                if (selectedIds.contains(allChannels[i].id) && !selectedIds.contains(allChannels[i + 1].id)) Collections.swap(allChannels, i, i + 1)
+            }
+        }
+        rebuildChannelPositions()
+        applyFilters()
+        Toast.makeText(this, if (direction < 0) "تم تحريك المجموعة خطوة لأعلى" else "تم تحريك المجموعة خطوة لأسفل", Toast.LENGTH_SHORT).show()
     }
 
     private fun showMoveGroupToNumberDialog(selected: List<ChannelItem>) {

@@ -15,12 +15,12 @@ import androidx.appcompat.app.AppCompatActivity
 /** Redesigned ESHRA SAT launcher. */
 class HomeActivity : AppCompatActivity() {
     private var darkTheme = false
-    private val accent = Color.rgb(0, 132, 218)
+    private val accent get() = if (darkTheme) Color.rgb(74, 216, 232) else Color.rgb(8, 126, 155)
     private val ink get() = if (darkTheme) Color.rgb(242, 246, 252) else Color.rgb(24, 32, 48)
     private val muted get() = if (darkTheme) Color.rgb(163, 177, 194) else Color.rgb(105, 121, 139)
-    private val bg get() = if (darkTheme) Color.rgb(12, 18, 28) else Color.rgb(242, 247, 252)
-    private val surface get() = if (darkTheme) Color.rgb(24, 33, 47) else Color.WHITE
-    private val soft get() = if (darkTheme) Color.rgb(36, 52, 70) else Color.rgb(226, 240, 250)
+    private val bg get() = if (darkTheme) Color.rgb(10, 17, 27) else Color.rgb(238, 243, 248)
+    private val surface get() = if (darkTheme) Color.rgb(21, 34, 51) else Color.rgb(249, 252, 255)
+    private val soft get() = if (darkTheme) Color.rgb(28, 44, 64) else Color.rgb(226, 237, 246)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val theme = getSharedPreferences("appearance", MODE_PRIVATE).getString("theme", "light") ?: "light"
@@ -124,7 +124,8 @@ class HomeActivity : AppCompatActivity() {
     }
     private fun txt(s: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply { text = s; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD }
     private fun pill(s: String, color: Int, fg: Int) = TextView(this).apply { text = s; textSize = 12f; gravity = Gravity.CENTER; setTextColor(fg); typeface = Typeface.DEFAULT_BOLD; background = rounded(color, 14); setPadding(dp(13), dp(10), dp(13), dp(10)) }
-    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun rounded(color: Int, radius: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(color, blend(color, if (darkTheme) Color.rgb(24, 42, 60) else Color.rgb(235, 244, 250)))).apply { cornerRadius = dp(radius).toFloat(); setStroke(dp(1), if (darkTheme) Color.rgb(54, 78, 100) else Color.rgb(199, 216, 231)) }
+    private fun blend(a: Int, b: Int): Int { val ratio = 0.22f; return Color.rgb((Color.red(a)*(1-ratio)+Color.red(b)*ratio).toInt(), (Color.green(a)*(1-ratio)+Color.green(b)*ratio).toInt(), (Color.blue(a)*(1-ratio)+Color.blue(b)*ratio).toInt()) }
     private fun gradient(colors: IntArray, radius: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply { cornerRadius = dp(radius).toFloat() }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 }

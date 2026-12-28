@@ -1,15 +1,11 @@
-ESHRA SAT v6.2.5 — Faster Initial Channel Display + File Open
+# ESHRA SAT v6.2.7 — Unified Glass Appearance
 
-Based on the user's working v5.9.4 source.
+Release changes: v6.2.7 (versionCode 39), based on v6.2.6 Premium Group Move.
 
-Changes:
-- Increased the first visible channel batch from 40 to 80.
-- Increased subsequent lazy-render batches from 40 to 80 while preserving one continuous outer scroll.
-- Prevented the satellite Spinner callback from launching a redundant filter pass during file initialization; exactly one filter pass is started after metadata is ready.
-- Kept binary file reading and Sunplus parsing on the existing background worker.
-- Did not alter Sunplus binary parsing, encoding, or save logic.
+- Unified the app-wide light and dark palettes, using a clean cool-white glass-inspired light theme and a deep near-black/navy glass-inspired dark theme.
+- Reworked shared surfaces, status pills, search boxes, tool panels, badges, and satellite channel cards with consistent gradients, borders, rounded corners, and subtle elevation.
+- Applied the harmonized palette across the Sunplus editor, launcher/home screen, and M3U editor instead of styling M3U alone.
+- Refined M3U cards and buttons with glass-like gradients and coordinated light/dark borders.
+- Preserved the v6.2.6 premium app icon and the Sunplus/M3U group-move behavior.
 
-Build with the existing GitHub Actions workflow. Gradle build was not run in this environment. Test on the 1189-channel sample/device to confirm the larger batches remain smooth.
-
-
-Release v6.2.5: fixed Kotlin argument binding for the SUNPLUS and M3U launcher cards (`action` and `params` are now passed explicitly). Version code 37.
+Build verification: package structure, resource XML, and version values were checked. A full Android Gradle build is not available in this environment and must be confirmed by GitHub Actions.

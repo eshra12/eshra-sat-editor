@@ -18,13 +18,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 class M3uEditorActivity : AppCompatActivity() {
     data class Channel(var extinf: String, var name: String, var url: String)
     private val channels = mutableListOf<Channel>()
+    private val selectedChannels = linkedSetOf<Channel>()
     private lateinit var list: LinearLayout
+    private lateinit var groupMoveBar: LinearLayout
     private lateinit var count: TextView
     private lateinit var search: EditText
     private var playlistHeader = "#EXTM3U"
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { readPlaylist(it) } }
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-mpegURL")) { uri -> uri?.let { writePlaylist(it) } }
-    private val blue = Color.rgb(0, 126, 207)
+    private val blue get() = if (dark) Color.rgb(74, 216, 232) else Color.rgb(8, 126, 155)
+    private val accentGold = Color.rgb(214, 164, 58)
     private var dark = false
     private var ink = Color.rgb(38, 35, 55)
     private var pageColor = Color.rgb(235, 246, 252)
@@ -34,11 +37,11 @@ class M3uEditorActivity : AppCompatActivity() {
 
     private fun applyColors(isDark: Boolean) {
         dark = isDark
-        ink = if (dark) Color.rgb(235, 239, 247) else Color.rgb(38, 35, 55)
-        pageColor = if (dark) Color.rgb(18, 22, 30) else Color.rgb(235, 246, 252)
-        cardColor = if (dark) Color.rgb(35, 42, 54) else Color.WHITE
-        muted = if (dark) Color.rgb(169, 180, 195) else Color.GRAY
-        softBlue = if (dark) Color.rgb(47, 62, 82) else Color.rgb(230, 242, 250)
+        ink = if (dark) Color.rgb(240, 246, 252) else Color.rgb(23, 43, 67)
+        pageColor = if (dark) Color.rgb(10, 17, 27) else Color.rgb(238, 243, 248)
+        cardColor = if (dark) Color.rgb(21, 34, 51) else Color.rgb(249, 252, 255)
+        muted = if (dark) Color.rgb(167, 184, 202) else Color.rgb(96, 117, 139)
+        softBlue = if (dark) Color.rgb(28, 44, 64) else Color.rgb(226, 237, 246)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +74,16 @@ class M3uEditorActivity : AppCompatActivity() {
             val scroll = ScrollView(this).apply { isFillViewport=false }
             list = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
             scroll.addView(list); root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
-            root.addView(text("تعديل الاسم والحذف والترتيب، مع الحفاظ على روابط البث.",12f,Color.GRAY,false).apply { gravity=Gravity.CENTER; setPadding(0,dp(8),0,0) })
+            groupMoveBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                setPadding(dp(8), dp(6), dp(8), dp(6)); visibility = View.GONE
+                background = rounded(if (dark) Color.rgb(35,45,59) else Color.rgb(244,250,255), 18)
+            }
+            groupMoveBar.addView(button("↑ خطوة", softBlue, ink).apply { setOnClickListener { shiftSelected(-1) } }, LinearLayout.LayoutParams(0,dp(44),0.8f).apply { marginEnd=dp(5) })
+            groupMoveBar.addView(button("تحريك المجموعة", blue, Color.WHITE).apply { setOnClickListener { moveSelectedToNumber() } }, LinearLayout.LayoutParams(0,dp(44),1.5f).apply { marginEnd=dp(5) })
+            groupMoveBar.addView(button("↓ خطوة", softBlue, ink).apply { setOnClickListener { shiftSelected(1) } }, LinearLayout.LayoutParams(0,dp(44),0.8f))
+            root.addView(groupMoveBar, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6); bottomMargin=dp(4) })
+            root.addView(text("تعديل الاسم والحذف والترتيب، مع الحفاظ على روابط البث.",12f,muted,false).apply { gravity=Gravity.CENTER; setPadding(0,dp(6),0,0) })
             setContentView(root); render()
         } catch (e: Throwable) {
             val report = android.util.Log.getStackTraceString(e)
@@ -89,7 +101,7 @@ class M3uEditorActivity : AppCompatActivity() {
             val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("تعذر قراءة الملف")
             val lines = content.removePrefix("\uFEFF").lines()
             playlistHeader = lines.firstOrNull { it.trim().startsWith("#EXTM3U") } ?: "#EXTM3U"
-            channels.clear(); var ext = "#EXTINF:-1"
+            channels.clear(); selectedChannels.clear(); var ext = "#EXTINF:-1"
             lines.forEach { raw -> val line=raw.trim(); when {
                 line.startsWith("#EXTINF", true) -> ext=line
                 line.isNotEmpty() && !line.startsWith("#") -> { val name=ext.substringAfterLast(',', "قناة").trim().ifBlank { "قناة" }; channels.add(Channel(ext,name,line)); ext="#EXTINF:-1" }
@@ -107,16 +119,46 @@ class M3uEditorActivity : AppCompatActivity() {
         val filtered=channels.withIndex().filter { it.value.name.contains(q,true) || it.value.url.contains(q,true) }
         if(::count.isInitialized) count.text="القنوات: ${channels.size}  •  المعروض: ${filtered.size}"
         filtered.forEach { (index,c) ->
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=rounded(cardColor,16); setPadding(dp(12),dp(10),dp(12),dp(10)) }
-            card.addView(text("${index+1}. ${c.name}",16f,ink,true))
-            card.addView(text(c.url,11f,muted,false).apply { maxLines=2; setPadding(0,dp(4),0,dp(8)) })
+            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=rounded(cardColor,18); elevation=dp(2).toFloat(); setPadding(dp(12),dp(10),dp(12),dp(10)) }
+            val titleRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+            val check=CheckBox(this).apply {
+                buttonTintList=android.content.res.ColorStateList.valueOf(if (dark) accentGold else blue)
+                isChecked=selectedChannels.contains(c)
+                setOnCheckedChangeListener { _, checked -> if(checked) selectedChannels.add(c) else selectedChannels.remove(c); updateGroupMoveBar() }
+            }
+            titleRow.addView(check, LinearLayout.LayoutParams(dp(42),-2))
+            titleRow.addView(text("${index+1}. ${c.name}",16f,ink,true),LinearLayout.LayoutParams(0,-2,1f))
+            card.addView(titleRow)
+            card.addView(text(c.url,11f,muted,false).apply { maxLines=2; setPadding(dp(0),dp(4),0,dp(8)) })
             val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
             row.addView(button("تعديل الاسم",blue,Color.WHITE).apply { setOnClickListener { editName(index) } },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(4) })
             row.addView(button("↑",softBlue,blue).apply { setOnClickListener { if(index>0){ val item=channels.removeAt(index); channels.add(index-1,item); render() } } },LinearLayout.LayoutParams(0,-2,0.45f).apply { marginEnd=dp(4) })
             row.addView(button("↓",softBlue,blue).apply { setOnClickListener { if(index<channels.lastIndex){ val item=channels.removeAt(index); channels.add(index+1,item); render() } } },LinearLayout.LayoutParams(0,-2,0.45f).apply { marginEnd=dp(4) })
-            row.addView(button("حذف",Color.rgb(255,235,235),Color.RED).apply { setOnClickListener { channels.removeAt(index); render() } },LinearLayout.LayoutParams(0,-2,0.7f))
+            row.addView(button("حذف",Color.rgb(255,235,235),Color.RED).apply { setOnClickListener { selectedChannels.remove(channels[index]); channels.removeAt(index); render(); updateGroupMoveBar() } },LinearLayout.LayoutParams(0,-2,0.7f))
             card.addView(row); list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         }
+        updateGroupMoveBar()
+    }
+    private fun updateGroupMoveBar() { if(::groupMoveBar.isInitialized) groupMoveBar.visibility=if(selectedChannels.isEmpty()) View.GONE else View.VISIBLE }
+    private fun moveSelectedToNumber() {
+        val chosen=channels.filter { selectedChannels.contains(it) }
+        if(chosen.isEmpty()) { toast("حدد قنوات أولاً"); return }
+        val input=EditText(this).apply { hint="رقم بداية المجموعة (1-${channels.size})"; inputType=android.text.InputType.TYPE_CLASS_NUMBER; setTextColor(ink); setHintTextColor(muted); setText((channels.indexOf(chosen.first())+1).toString()); selectAll() }
+        AlertDialog.Builder(this).setTitle("تحريك ${chosen.size} قناة معاً").setView(input)
+            .setPositiveButton("تحريك") { _,_ ->
+                val target=input.text.toString().toIntOrNull()
+                if(target==null || target !in 1..channels.size) { toast("اكتب رقم صحيح من 1 إلى ${channels.size}"); return@setPositiveButton }
+                val ordered=channels.filter { selectedChannels.contains(it) }
+                channels.removeAll { selectedChannels.contains(it) }
+                channels.addAll((target-1).coerceIn(0,channels.size),ordered)
+                selectedChannels.clear(); render(); toast("تم تحريك المجموعة")
+            }.setNegativeButton("إلغاء",null).show()
+    }
+    private fun shiftSelected(direction:Int) {
+        if(selectedChannels.isEmpty()) { toast("حدد قنوات أولاً"); return }
+        if(direction<0) { for(i in 1 until channels.size) if(selectedChannels.contains(channels[i]) && !selectedChannels.contains(channels[i-1])) java.util.Collections.swap(channels,i,i-1) }
+        else { for(i in channels.lastIndex-1 downTo 0) if(selectedChannels.contains(channels[i]) && !selectedChannels.contains(channels[i+1])) java.util.Collections.swap(channels,i,i+1) }
+        render(); toast(if(direction<0) "تم تحريك المجموعة خطوة لأعلى" else "تم تحريك المجموعة خطوة لأسفل")
     }
     private fun addChannel() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
@@ -132,31 +174,21 @@ class M3uEditorActivity : AppCompatActivity() {
     }
 
     private fun bulkMove() {
-        if (channels.isEmpty()) { toast("افتح قائمة أولًا"); return }
-        val labels = channels.mapIndexed { i, c -> "${i + 1}. ${c.name}" }.toTypedArray()
-        val checked = BooleanArray(channels.size)
-        AlertDialog.Builder(this).setTitle("حدد القنوات المراد نقلها")
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
-            .setPositiveButton("التالي") { _, _ ->
-                val selected = channels.indices.filter { checked[it] }
-                if (selected.isEmpty()) { toast("لم تحدد قنوات"); return@setPositiveButton }
-                val input = EditText(this).apply { hint = "رقم المكان الجديد (1-${channels.size})"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setTextColor(ink) }
-                AlertDialog.Builder(this).setTitle("نقل ${selected.size} قناة").setView(input)
-                    .setPositiveButton("نقل") { _, _ ->
-                        val target = input.text.toString().toIntOrNull()?.coerceIn(1, channels.size)?.minus(1)
-                        if (target == null) { toast("اكتب رقم مكان صحيح"); return@setPositiveButton }
-                        val moving = selected.map { channels[it] }
-                        selected.sortedDescending().forEach { channels.removeAt(it) }
-                        val insertion = target.coerceAtMost(channels.size)
-                        channels.addAll(insertion, moving); render(); toast("تم نقل القنوات المحددة")
-                    }.setNegativeButton("إلغاء", null).show()
-            }.setNegativeButton("إلغاء", null).show()
+        if (selectedChannels.isEmpty()) { toast("حدد القنوات من مربعات الاختيار أولاً"); return }
+        moveSelectedToNumber()
     }
 
     private fun editName(index:Int) { val input=EditText(this).apply { setText(channels[index].name); selectAll() }; AlertDialog.Builder(this).setTitle("تعديل اسم القناة").setView(input).setPositiveButton("حفظ"){_,_-> val n=input.text.toString().trim(); if(n.isNotEmpty()){channels[index].name=n; render()} }.setNegativeButton("إلغاء",null).show() }
     private fun text(s:String,size:Float,color:Int,bold:Boolean)=TextView(this).apply{ text=s;textSize=size;setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD }
     private fun button(s:String,bg:Int,fg:Int)=TextView(this).apply{ text=s;textSize=14f;gravity=Gravity.CENTER;setTextColor(fg);typeface=Typeface.DEFAULT_BOLD;background=rounded(bg,13);setPadding(dp(10),dp(12),dp(10),dp(12)) }
-    private fun rounded(color:Int,r:Int)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat()}
+    private fun rounded(color:Int,r:Int)=GradientDrawable().apply{
+        cornerRadius=dp(r).toFloat()
+        val shade = if (dark) Color.rgb(25, 43, 62) else Color.rgb(235, 244, 250)
+        colors = intArrayOf(color, blend(color, shade))
+        orientation = GradientDrawable.Orientation.TL_BR
+        setStroke(dp(1), if(dark) Color.rgb(54,78,100) else Color.rgb(199,216,231))
+    }
+    private fun blend(a:Int,b:Int):Int { val ratio=0.20f; return Color.rgb((Color.red(a)*(1-ratio)+Color.red(b)*ratio).toInt(),(Color.green(a)*(1-ratio)+Color.green(b)*ratio).toInt(),(Color.blue(a)*(1-ratio)+Color.blue(b)*ratio).toInt()) }
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
     private class SimpleWatcher(val changed:()->Unit):android.text.TextWatcher { override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){changed()};override fun afterTextChanged(s:android.text.Editable?){} }
