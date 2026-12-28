@@ -102,6 +102,9 @@ class M3uEditorActivity : AppCompatActivity() {
             root.addView(groupMoveBar, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6); bottomMargin=dp(4) })
             root.addView(text("تعديل الاسم والحذف والترتيب، مع الحفاظ على روابط البث.",12f,muted,false).apply { gravity=Gravity.CENTER; setPadding(0,dp(6),0,0) })
             setContentView(root); render()
+            if (savedInstanceState == null && intent.getBooleanExtra("pick_file_on_start", false)) {
+                root.post { openFile.launch(arrayOf("*/*")) }
+            }
         } catch (e: Throwable) {
             val report = android.util.Log.getStackTraceString(e)
             android.widget.TextView(this).apply {

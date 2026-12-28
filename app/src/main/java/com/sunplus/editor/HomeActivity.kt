@@ -47,8 +47,8 @@ class HomeActivity : AppCompatActivity() {
         hero.addView(txt("مساحة إدارة ملفات الرسيفر", 22f, Color.WHITE, true).apply { gravity = Gravity.END })
         hero.addView(txt("اختار محرر الملفات المناسب وابدأ التعديل مباشرة.", 13f, Color.rgb(220, 238, 255), false).apply { gravity = Gravity.END; setPadding(0, dp(7), 0, dp(16)) })
         val heroActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        heroActions.addView(pill("＋  فتح ملف قنوات", Color.WHITE, accent).apply { setOnClickListener { openSunplus() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        heroActions.addView(pill("ملفاتي  ›", Color.rgb(35, 145, 220), Color.WHITE).apply { setOnClickListener { openSunplus() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        heroActions.addView(pill("＋  فتح ملف قنوات", Color.WHITE, accent).apply { setOnClickListener { showEnginePicker("فتح ملف قنوات") } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        heroActions.addView(pill("ملفاتي  ›", Color.rgb(35, 145, 220), Color.WHITE).apply { setOnClickListener { showEnginePicker("اختيار ملف من ملفاتي") } }, LinearLayout.LayoutParams(0, -2, 1f))
         hero.addView(heroActions); content.addView(hero)
 
         content.addView(section("المحررات", "اختار نوع الملف"))
@@ -103,6 +103,64 @@ class HomeActivity : AppCompatActivity() {
             }
         }
     }
+
+    /** Modern engine chooser used by both home shortcuts before opening the system file picker. */
+    private fun showEnginePicker(title: String) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            background = rounded(surface, 26)
+        }
+        panel.addView(txt(title, 21f, ink, true).apply { gravity = Gravity.END })
+        panel.addView(txt("حدد نوع الملف والمحرك المناسب قبل التصفح", 12f, muted, false).apply {
+            gravity = Gravity.END; setPadding(0, dp(5), 0, dp(16))
+        })
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(panel).create()
+        fun option(symbol: String, name: String, formats: String, note: String, tint: Int, onClick: () -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    if (darkTheme) intArrayOf(Color.rgb(31, 48, 68), Color.rgb(18, 30, 45))
+                    else intArrayOf(Color.rgb(255, 255, 255), Color.rgb(231, 242, 250))).apply {
+                    cornerRadius = dp(20).toFloat()
+                    setStroke(dp(1), if (darkTheme) Color.rgb(68, 91, 116) else Color.rgb(190, 213, 231))
+                }
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+                elevation = dp(3).toFloat()
+                setOnClickListener { dialog.dismiss(); onClick() }
+            }
+            val badge = TextView(this).apply {
+                text = symbol; textSize = 23f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = gradient(intArrayOf(tint, blend(tint, Color.BLACK)), 16)
+                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(12) }
+            }
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+            details.addView(txt(name, 17f, ink, true).apply { gravity = Gravity.END })
+            details.addView(txt(formats, 11f, accent, true).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, dp(3)) })
+            details.addView(txt(note, 11f, muted, false).apply { gravity = Gravity.END })
+            card.addView(badge); card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            panel.addView(card)
+        }
+        option("▤", "محرر صن بلص SUNPLUS", "BIN • ABS • DB15 / DB15S", "فتح ملفات إعدادات الرسيفر", Color.rgb(91, 68, 153)) { openSunplus() }
+        option("▶", "محرر قوائم IPTV", "M3U • M3U8", "فتح قوائم تشغيل IPTV فقط", accent) { openM3u() }
+        panel.addView(pill("إلغاء", soft, ink).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
+            setOnClickListener { dialog.dismiss() }
+        })
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
+    }
+
+    private fun openM3u() = startActivity(Intent(this, M3uEditorActivity::class.java).putExtra("pick_file_on_start", true))
 
     private fun switchTheme() {
         val value = if (darkTheme) "light" else "dark"
