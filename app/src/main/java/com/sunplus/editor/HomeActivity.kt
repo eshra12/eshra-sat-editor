@@ -79,8 +79,8 @@ class HomeActivity : AppCompatActivity() {
             val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(4)) }
             panel.addView(txt("أهلًا بك في ESHRA SAT", 20f, ink, true).apply { gravity = Gravity.END })
             panel.addView(txt("اكتب اسمك ورقم هاتفك لأول استخدام", 13f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(6), 0, dp(12)) })
-            val nameInput = android.widget.EditText(this).apply { hint = "الاسم"; singleLine = true; textSize = 16f }
-            val phoneInput = android.widget.EditText(this).apply { hint = "رقم الهاتف"; singleLine = true; inputType = android.text.InputType.TYPE_CLASS_PHONE; textSize = 16f }
+            val nameInput = android.widget.EditText(this).apply { hint = "الاسم"; setSingleLine(true); textSize = 16f }
+            val phoneInput = android.widget.EditText(this).apply { hint = "رقم الهاتف"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_PHONE; textSize = 16f }
             panel.addView(nameInput); panel.addView(phoneInput)
             val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(panel).setCancelable(false)
                 .setPositiveButton("متابعة", null).create()
