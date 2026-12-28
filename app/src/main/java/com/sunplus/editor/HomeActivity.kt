@@ -10,10 +10,16 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.util.concurrent.Executors
+import org.json.JSONObject
 import androidx.appcompat.app.AppCompatActivity
 
 /** Redesigned ESHRA SAT launcher. */
 class HomeActivity : AppCompatActivity() {
+    private val accessWorker = Executors.newSingleThreadExecutor()
+    private var accessCheckRunning = false
+    private var accessCheckStarted = false
+    private var extrasChecked = false
     private var darkTheme = false
     private val accent get() = if (darkTheme) Color.rgb(74, 216, 232) else Color.rgb(8, 126, 155)
     private val ink get() = if (darkTheme) Color.rgb(242, 246, 252) else Color.rgb(24, 32, 48)
@@ -64,77 +70,120 @@ class HomeActivity : AppCompatActivity() {
             }
         }, params = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }))
 
+        val accountCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(if (darkTheme) Color.rgb(18, 39, 58) else Color.rgb(226, 242, 251), 22)
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) }
+            isClickable = true; isFocusable = true
+            setOnClickListener { startActivity(Intent(this@HomeActivity, SubscriptionActivity::class.java)) }
+        }
+        val accountInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        accountInfo.addView(txt("الاشتراك والحساب", 17f, ink, true).apply { gravity = Gravity.END })
+        accountInfo.addView(txt("عرض حالة الجهاز وتجديد الاشتراك", 12f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
+        accountCard.addView(txt("◈", 28f, accent, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(12) } })
+        accountCard.addView(accountInfo, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(accountCard)
+
         val footer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(surface, 18); setPadding(dp(14), dp(14), dp(14), dp(14)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) } }
         footer.addView(txt("أدواتك في مكان واحد", 15f, ink, true).apply { gravity = Gravity.CENTER })
         footer.addView(txt("ملفات القنوات • التعديل • التصدير", 12f, muted, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
         content.addView(footer)
         setContentView(scroll)
         showFirstLaunchProfile()
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runLicenseCheck() }, 1800)
 
     }
 
-
-    private fun runLicenseCheck() {
-        val prefs = getSharedPreferences("eshra_license", MODE_PRIVATE)
-        if (prefs.getBoolean("check_running", false)) return
-        prefs.edit().putBoolean("check_running", true).apply()
-        Thread {
-            var result = EshraLicenseClient.check(this)
-            if (result.status == "not_registered") result = EshraLicenseClient.register(this)
-            runOnUiThread {
-                prefs.edit().putBoolean("check_running", false).apply()
-                if (result.updateRequired) {
-                    androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("تحديث إجباري")
-                        .setMessage(result.message + "\n" + (result.adminMessage ?: ""))
-                        .setCancelable(false).setPositiveButton("حسنًا", null).show()
-                } else if (result.status == "expired" || result.status == "blocked") {
-                    showActivationDialog(result.message)
-                } else if (result.status == "network_error" || result.status == "server_error" || result.status == "server_config") {
-                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("تعذر التحقق")
-                        .setMessage(result.message).setPositiveButton("إعادة المحاولة") { _, _ -> runLicenseCheck() }
-                        .setNegativeButton("لاحقًا", null).show()
-                } else if (result.ok) {
-                    if (!result.adminMessage.isNullOrBlank()) androidx.appcompat.app.AlertDialog.Builder(this)
-                        .setTitle("رسالة من الإدارة").setMessage(result.adminMessage).setPositiveButton("حسنًا", null).show()
-                }
-            }
-        }.start()
-    }
-
-    private fun showActivationDialog(message: String) {
-        val input = android.widget.EditText(this).apply {
-            hint = "كود التفعيل"
-            setSingleLine(true)
-            textDirection = View.TEXT_DIRECTION_LTR
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+    override fun onResume() {
+        super.onResume()
+        if (!accessCheckStarted) {
+            accessCheckStarted = true
+            checkSubscriptionGate()
         }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0); addView(input) }
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("تفعيل ESHRA SAT")
-            .setMessage(message).setView(box).setCancelable(false)
-            .setPositiveButton("تفعيل", null).setNegativeButton("إعادة التحقق", null).create().also { dialog ->
-                dialog.setOnShowListener {
-                    dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val code = input.text.toString().trim()
-                        if (code.isBlank()) { input.error = "أدخل كود التفعيل"; return@setOnClickListener }
-                        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).isEnabled = false
-                        Thread {
-                            val result = EshraLicenseClient.redeem(this, code)
-                            runOnUiThread {
-                                dialog.dismiss()
-                                if (result.ok) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("تم التفعيل")
-                                    .setMessage(result.message).setPositiveButton("متابعة", null).show()
-                                else showActivationDialog(result.message)
-                            }
-                        }.start()
-                    }
-                    dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-                        dialog.dismiss(); runLicenseCheck()
+    }
+
+    private fun checkSubscriptionGate() {
+        val profile = getSharedPreferences("user_profile", MODE_PRIVATE)
+        if (profile.getString("name", "").isNullOrBlank() || profile.getString("phone", "").isNullOrBlank()) return
+        if (accessCheckRunning) return
+        accessCheckRunning = true
+        accessWorker.execute {
+            try {
+                EshraSubscriptionApi.register(this)
+                val result = EshraSubscriptionApi.checkSubscription(this)
+                val status = result.optString("status", result.optJSONObject("subscription")?.optString("status", "unknown") ?: "unknown").lowercase()
+                runOnUiThread {
+                    accessCheckRunning = false
+                    if (status == "trial" || status == "subscribed" || status == "active") {
+                        if (!extrasChecked) {
+                            extrasChecked = true
+                            checkMessagesAndUpdates()
+                        }
+                    } else {
+                        accessCheckStarted = false
+                        startActivity(Intent(this, SubscriptionActivity::class.java))
                     }
                 }
-                dialog.show()
+            } catch (e: Exception) {
+                runOnUiThread {
+                    accessCheckRunning = false
+                    accessCheckStarted = false
+                    startActivity(Intent(this, SubscriptionActivity::class.java).putExtra("network_error", e.message ?: ""))
+                }
             }
+        }
+    }
+
+    private fun checkMessagesAndUpdates() {
+        accessWorker.execute {
+            try {
+                val update = EshraSubscriptionApi.checkUpdate(this)
+                val updateData = update.optJSONObject("update") ?: update.optJSONObject("data") ?: update
+                val available = update.optBoolean("update_available", updateData.optBoolean("update_available", false))
+                if (available) {
+                    val mandatory = update.optBoolean("mandatory", updateData.optBoolean("mandatory", false))
+                    val version = updateData.optString("latest_version", update.optString("latest_version", ""))
+                    val title = updateData.optString("title", "تحديث جديد لـ ESHRA SAT")
+                    val description = updateData.optString("description", "يتوفر إصدار أحدث من التطبيق.")
+                    val url = updateData.optString("download_url", update.optString("download_url", ""))
+                    runOnUiThread {
+                        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle(if (mandatory) "تحديث إجباري $version" else "$title $version")
+                            .setMessage(description)
+                            .setPositiveButton("تحميل التحديث") { _, _ ->
+                                if (url.isNotBlank()) {
+                                    try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                                    catch (_: Exception) { android.widget.Toast.makeText(this, "رابط التحديث غير صالح", android.widget.Toast.LENGTH_LONG).show() }
+                                } else android.widget.Toast.makeText(this, "الإدارة لم تضف رابط التحميل بعد", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        if (!mandatory) dialog.setNegativeButton("لاحقًا", null)
+                        val shown = dialog.create()
+                        shown.setCancelable(!mandatory)
+                        shown.setCanceledOnTouchOutside(!mandatory)
+                        shown.show()
+                    }
+                }
+            } catch (_: Exception) { /* A failed optional check must not crash the editor. */ }
+
+            try {
+                val response = EshraSubscriptionApi.checkMessages(this)
+                val messages = EshraSubscriptionApi.messagesFrom(response)
+                if (messages.length() > 0) {
+                    val first = messages.optJSONObject(0) ?: JSONObject()
+                    val title = first.optString("title", "رسالة من الإدارة")
+                    val body = first.optString("body", first.optString("message", ""))
+                    val mandatory = first.optBoolean("mandatory", false)
+                    runOnUiThread {
+                        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle(title).setMessage(body).setPositiveButton("حسنًا", null)
+                        val dialog = builder.create()
+                        dialog.setCancelable(!mandatory)
+                        dialog.setCanceledOnTouchOutside(!mandatory)
+                        dialog.show()
+                    }
+                }
+            } catch (_: Exception) { /* Messages are non-blocking if the network is unavailable. */ }
+        }
     }
 
     private fun showFirstLaunchProfile() {
