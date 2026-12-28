@@ -11,8 +11,8 @@ android {
         applicationId = "com.sunplus.editor"
         minSdk = 24
         targetSdk = 34
-        versionCode = 42
-        versionName = "6.2.10"
+        versionCode = 43
+        versionName = "6.2.11"
     }
 
     buildTypes {

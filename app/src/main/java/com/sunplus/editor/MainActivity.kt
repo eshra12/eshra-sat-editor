@@ -181,21 +181,24 @@ class MainActivity : AppCompatActivity() {
                 gravity = android.view.Gravity.CENTER
                 setPadding(dpUi(8), dpUi(6), dpUi(8), dpUi(6))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (savedTheme == "dark") 0xEE202936.toInt() else 0xEEF7FAFF.toInt())
-                    cornerRadius = dpUi(18).toFloat()
-                    setStroke(dpUi(1), if (savedTheme == "dark") 0xFF53647A.toInt() else 0xFFB8D4E8.toInt())
+                    colors = if (savedTheme == "dark") intArrayOf(0xF2223042.toInt(), 0xF0142233.toInt()) else intArrayOf(0xF5FFFFFF.toInt(), 0xF0EAF5FC.toInt())
+                    orientation = android.graphics.drawable.GradientDrawable.Orientation.TL_BR
+                    cornerRadius = dpUi(22).toFloat()
+                    setStroke(dpUi(1), if (savedTheme == "dark") 0xFF587B98.toInt() else 0xFFB6D7EA.toInt())
                 }
                 visibility = View.GONE
             }
             val moveGroup = Button(this).apply {
                 text = "تحريك المجموعة"
+                isAllCaps = false; textSize = 13f; setTextColor(if (savedTheme == "dark") 0xFFF0FAFF.toInt() else 0xFF17445E.toInt())
+                background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, if (savedTheme == "dark") intArrayOf(0xFF1B7897.toInt(), 0xFF245B83.toInt()) else intArrayOf(0xFFBFEAFF.toInt(), 0xFFDAF3FF.toInt())).apply { cornerRadius = dpUi(15).toFloat(); setStroke(dpUi(1), if (savedTheme == "dark") 0xFF55C7E6.toInt() else 0xFF8CCCE8.toInt()) }
                 setOnClickListener {
                     val selected = allChannels.filter { selectedChannelIds.contains(it.id) && it.editable }
                     if (selected.isNotEmpty()) showMoveGroupToNumberDialog(selected)
                 }
             }
-            val moveUpGroup = Button(this).apply { text = "↑ خطوة"; setOnClickListener { shiftSelectedGroup(-1) } }
-            val moveDownGroup = Button(this).apply { text = "↓ خطوة"; setOnClickListener { shiftSelectedGroup(1) } }
+            val moveUpGroup = Button(this).apply { text = "↑ خطوة"; isAllCaps = false; textSize = 12f; setTextColor(if (savedTheme == "dark") 0xFFEAF5FF.toInt() else 0xFF31516D.toInt()); background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, if (savedTheme == "dark") intArrayOf(0xFF293B50.toInt(), 0xFF1B2B3D.toInt()) else intArrayOf(0xFFFFFFFF.toInt(), 0xFFE7F2FA.toInt())).apply { cornerRadius = dpUi(14).toFloat(); setStroke(dpUi(1), if (savedTheme == "dark") 0xFF526D86.toInt() else 0xFFB8D1E4.toInt()) }; setOnClickListener { shiftSelectedGroup(-1) } }
+            val moveDownGroup = Button(this).apply { text = "↓ خطوة"; isAllCaps = false; textSize = 12f; setTextColor(if (savedTheme == "dark") 0xFFEAF5FF.toInt() else 0xFF31516D.toInt()); background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, if (savedTheme == "dark") intArrayOf(0xFF293B50.toInt(), 0xFF1B2B3D.toInt()) else intArrayOf(0xFFFFFFFF.toInt(), 0xFFE7F2FA.toInt())).apply { cornerRadius = dpUi(14).toFloat(); setStroke(dpUi(1), if (savedTheme == "dark") 0xFF526D86.toInt() else 0xFFB8D1E4.toInt()) }; setOnClickListener { shiftSelectedGroup(1) } }
             moveBar.addView(moveUpGroup, LinearLayout.LayoutParams(0, dpUi(44), 0.8f).apply { marginEnd = dpUi(5) })
             moveBar.addView(moveGroup, LinearLayout.LayoutParams(0, dpUi(44), 1.5f).apply { marginEnd = dpUi(5) })
             moveBar.addView(moveDownGroup, LinearLayout.LayoutParams(0, dpUi(44), 0.8f))

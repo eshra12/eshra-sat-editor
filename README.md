@@ -1,11 +1,10 @@
-# ESHRA SAT v6.2.7 — Unified Glass Appearance
+# ESHRA SAT v6.2.11 — Glass Dialogs & Group Bars
 
-Release changes: v6.2.7 (versionCode 39), based on v6.2.6 Premium Group Move.
+Release changes: v6.2.11 (versionCode 43), based on v6.2.10 Modern Glass Edit Dialog.
 
-- Unified the app-wide light and dark palettes, using a clean cool-white glass-inspired light theme and a deep near-black/navy glass-inspired dark theme.
-- Reworked shared surfaces, status pills, search boxes, tool panels, badges, and satellite channel cards with consistent gradients, borders, rounded corners, and subtle elevation.
-- Applied the harmonized palette across the Sunplus editor, launcher/home screen, and M3U editor instead of styling M3U alone.
-- Refined M3U cards and buttons with glass-like gradients and coordinated light/dark borders.
-- Preserved the v6.2.6 premium app icon and the Sunplus/M3U group-move behavior.
+- Applied a shared Material dialog overlay with rounded 24dp dialog surfaces and modern cyan actions, so common selection, confirmation, input, and informational dialogs inherit a consistent glass-inspired look.
+- Refined the Sunplus multi-channel selection bottom bar with a cool glass gradient, outlined surface, and coordinated gradient action buttons.
+- Refined the M3U group-move bar with a matching glass gradient and border in both light and dark palettes.
+- Preserved channel operations and existing editor logic; no feature removals intended.
 
-Build verification: package structure, resource XML, and version values were checked. A full Android Gradle build is not available in this environment and must be confirmed by GitHub Actions.
+Verification: ZIP integrity and resource XML parsing are checked. Full Android Gradle compilation has not been confirmed; verify the GitHub Actions build before installing.

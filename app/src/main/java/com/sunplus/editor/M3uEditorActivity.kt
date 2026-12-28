@@ -94,7 +94,10 @@ class M3uEditorActivity : AppCompatActivity() {
             groupMoveBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
                 setPadding(dp(8), dp(6), dp(8), dp(6)); visibility = View.GONE
-                background = rounded(if (dark) Color.rgb(35,45,59) else Color.rgb(244,250,255), 18)
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    if (dark) intArrayOf(Color.rgb(31,47,66), Color.rgb(15,27,42)) else intArrayOf(Color.WHITE, Color.rgb(228,241,251))).apply {
+                    cornerRadius = dp(22).toFloat(); setStroke(dp(1), if (dark) Color.rgb(75,111,143) else Color.rgb(177,211,234))
+                }
             }
             groupMoveBar.addView(button("↑ خطوة", softBlue, ink).apply { setOnClickListener { shiftSelected(-1) } }, LinearLayout.LayoutParams(0,dp(44),0.8f).apply { marginEnd=dp(5) })
             groupMoveBar.addView(button("تحريك المجموعة", blue, Color.WHITE).apply { setOnClickListener { moveSelectedToNumber() } }, LinearLayout.LayoutParams(0,dp(44),1.5f).apply { marginEnd=dp(5) })

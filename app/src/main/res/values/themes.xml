@@ -13,6 +13,7 @@
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:forceDarkAllowed">false</item>
         <item name="materialButtonStyle">@style/Widget.MaterialComponents.Button</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Sunplus.GlassDialog</item>
     </style>
     <style name="Theme.SunplusEditor.Light" parent="Theme.MaterialComponents.Light.NoActionBar">
         <item name="colorPrimary">@color/accent_cyan</item>
@@ -27,6 +28,7 @@
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:forceDarkAllowed">false</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Sunplus.GlassDialog</item>
     </style>
     <style name="Theme.SunplusEditor.Dark" parent="Theme.MaterialComponents.NoActionBar">
         <item name="colorPrimary">@color/accent_cyan</item>
@@ -49,4 +51,23 @@
         <item name="android:textColorPrimary">#F0F6FC</item>
         <item name="android:textColorSecondary">#A7B8CA</item>
     </style>
+
+    <style name="ThemeOverlay.Sunplus.GlassDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorSurface">#F3F8FC</item>
+        <item name="colorOnSurface">#18334B</item>
+        <item name="android:windowBackground">#F3F8FC</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Sunplus.GlassDialog</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Sunplus.GlassDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Sunplus.GlassDialogButton</item>
+    </style>
+    <style name="ShapeAppearance.Sunplus.GlassDialog" parent="ShapeAppearance.MaterialComponents.MediumComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+    <style name="Widget.Sunplus.GlassDialogButton" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:textColor">#087E9B</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
 </resources>
