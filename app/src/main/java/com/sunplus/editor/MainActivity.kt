@@ -1379,47 +1379,86 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showEditDialog(item: ChannelItem, position: Int) {
-        val container = LinearLayout(this).apply {
+        val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val bg = if (dark) android.graphics.Color.rgb(20, 31, 45) else android.graphics.Color.rgb(244, 249, 253)
+        val card = if (dark) android.graphics.Color.rgb(32, 48, 65) else android.graphics.Color.WHITE
+        val accent = if (dark) android.graphics.Color.rgb(76, 190, 220) else android.graphics.Color.rgb(30, 145, 190)
+        val primary = if (dark) android.graphics.Color.WHITE else android.graphics.Color.rgb(28, 49, 67)
+        val secondary = if (dark) android.graphics.Color.rgb(180, 201, 218) else android.graphics.Color.rgb(90, 113, 132)
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        fun glass(color: Int, radius: Int = 18) = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(color, if (dark) android.graphics.Color.rgb(26, 42, 58) else android.graphics.Color.rgb(235, 245, 251))
+        ).apply { cornerRadius = dp(radius).toFloat(); setStroke(dp(1), if (dark) android.graphics.Color.rgb(62, 91, 115) else android.graphics.Color.rgb(205, 225, 238)) }
+
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(44, 24, 44, 12)
+            setPadding(dp(18), dp(12), dp(18), dp(10))
+            setBackgroundColor(bg)
+        }
+        val subtitle = TextView(this).apply {
+            text = "${item.satellite}  •  ${item.slotSize}B  •  ${ArabicShaper.toHexPreview(item.originalBytes)}"
+            textSize = 12f; setTextColor(secondary); gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(12))
         }
         val input = EditText(this).apply {
-            setText(ArabicShaper.normalizeAndFixOrder(item.name))
-            hint = "اسم القناة الجديد"
-            textDirection = View.TEXT_DIRECTION_RTL
-            setTextColor(getColor(R.color.text_primary))
-            setHintTextColor(getColor(R.color.text_secondary))
+            setText(ArabicShaper.normalizeAndFixOrder(item.name)); hint = "اكتب اسم القناة"
+            textDirection = View.TEXT_DIRECTION_RTL; gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.END
+            textSize = 18f; setTextColor(primary); setHintTextColor(secondary)
+            setPadding(dp(14), dp(13), dp(14), dp(13)); background = glass(card, 14)
         }
-        val btnArabize = Button(this).apply {
-            text = "تعريب الاسم"
-            setOnClickListener { input.setText(SunplusCodec.autoArabize(input.text.toString())) }
-        }
-        val btnTatweel = Button(this).apply {
-            text = "استوديو تطويل الاسم"
-            setOnClickListener { bulkTatweel(listOf(item)) { input.setText(item.name) } }
-        }
-        val btnMoveTo = Button(this).apply {
-            text = "نقل القناة إلى رقم محدد"
-            setOnClickListener { showMoveToNumberDialog(item) }
-        }
-        container.addView(btnArabize)
-        container.addView(btnTatweel)
-        container.addView(btnMoveTo)
+        root.addView(subtitle)
+        root.addView(input, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-        container.addView(input, 0)
+        val section = TextView(this).apply {
+            text = "أدوات القناة"; textSize = 14f; setTextColor(accent)
+            setPadding(dp(4), dp(3), dp(4), dp(9))
+        }
+        root.addView(section)
+        fun actionCard(title: String, description: String, icon: String, onClick: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12)); background = glass(card, 16)
+                isClickable = true; isFocusable = true; setOnClickListener { onClick() }
+            }
+            val iconBox = TextView(this).apply {
+                text = icon; textSize = 20f; gravity = android.view.Gravity.CENTER
+                setTextColor(accent); background = glass(if (dark) android.graphics.Color.rgb(39, 66, 87) else android.graphics.Color.rgb(225, 242, 250), 12)
+                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(12) }
+            }
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            labels.addView(TextView(this).apply { text = title; textSize = 15f; setTextColor(primary) })
+            labels.addView(TextView(this).apply { text = description; textSize = 11f; setTextColor(secondary); setPadding(0, dp(3), 0, 0) })
+            row.addView(iconBox); row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            root.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+        }
+        actionCard("تعريب الاسم", "تحويل اسم القناة إلى صيغة عربية", "ع") {
+            input.setText(SunplusCodec.autoArabize(input.text.toString())); input.setSelection(input.text.length)
+        }
+        actionCard("استوديو تطويل الاسم", "ضبط طول الاسم بما يناسب مساحة القناة", "ـ") {
+            showTatweelDialog(input, item)
+        }
+        actionCard("نقل القناة إلى رقم محدد", "تغيير مكان القناة في ترتيب القائمة", "↕") {
+            showMoveToNumberDialog(item)
+        }
 
-        AlertDialog.Builder(this)
-            .setTitle("تعديل القناة (${item.satellite} • ${item.slotSize}B • ${ArabicShaper.toHexPreview(item.originalBytes)})")
-            .setView(container)
-            .setPositiveButton("حفظ") { _, _ ->
-                val newName = SunplusCodec.cleanDisplayName(input.text.toString())
-                if (newName.isNotEmpty()) {
-                    pushUndoSnapshot()
-                    item.name = newName
-                    adapter.notifyItemChanged(position)
+        val dialog = AlertDialog.Builder(this).setTitle("تعديل القناة").setView(root)
+            .setPositiveButton("حفظ", null).setNegativeButton("إلغاء", null).create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(glass(bg, 24))
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                setTextColor(accent)
+                setOnClickListener {
+                    val newName = SunplusCodec.cleanDisplayName(input.text.toString())
+                    if (newName.isNotEmpty()) {
+                        pushUndoSnapshot(); item.name = newName; adapter.notifyItemChanged(position)
+                        dialog.dismiss()
+                    } else input.error = "اسم القناة لا يمكن أن يكون فارغاً"
                 }
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(secondary)
+        }
+        dialog.show()
     }
+
 }
