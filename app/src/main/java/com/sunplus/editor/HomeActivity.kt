@@ -70,7 +70,71 @@ class HomeActivity : AppCompatActivity() {
         content.addView(footer)
         setContentView(scroll)
         showFirstLaunchProfile()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runLicenseCheck() }, 1800)
 
+    }
+
+
+    private fun runLicenseCheck() {
+        val prefs = getSharedPreferences("eshra_license", MODE_PRIVATE)
+        if (prefs.getBoolean("check_running", false)) return
+        prefs.edit().putBoolean("check_running", true).apply()
+        Thread {
+            var result = EshraLicenseClient.check(this)
+            if (result.status == "not_registered") result = EshraLicenseClient.register(this)
+            runOnUiThread {
+                prefs.edit().putBoolean("check_running", false).apply()
+                if (result.updateRequired) {
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("تحديث إجباري")
+                        .setMessage(result.message + "\n" + (result.adminMessage ?: ""))
+                        .setCancelable(false).setPositiveButton("حسنًا", null).show()
+                } else if (result.status == "expired" || result.status == "blocked") {
+                    showActivationDialog(result.message)
+                } else if (result.status == "network_error" || result.status == "server_error" || result.status == "server_config") {
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("تعذر التحقق")
+                        .setMessage(result.message).setPositiveButton("إعادة المحاولة") { _, _ -> runLicenseCheck() }
+                        .setNegativeButton("لاحقًا", null).show()
+                } else if (result.ok) {
+                    if (!result.adminMessage.isNullOrBlank()) androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("رسالة من الإدارة").setMessage(result.adminMessage).setPositiveButton("حسنًا", null).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showActivationDialog(message: String) {
+        val input = android.widget.EditText(this).apply {
+            hint = "كود التفعيل"
+            setSingleLine(true)
+            textDirection = View.TEXT_DIRECTION_LTR
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0); addView(input) }
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("تفعيل ESHRA SAT")
+            .setMessage(message).setView(box).setCancelable(false)
+            .setPositiveButton("تفعيل", null).setNegativeButton("إعادة التحقق", null).create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val code = input.text.toString().trim()
+                        if (code.isBlank()) { input.error = "أدخل كود التفعيل"; return@setOnClickListener }
+                        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        Thread {
+                            val result = EshraLicenseClient.redeem(this, code)
+                            runOnUiThread {
+                                dialog.dismiss()
+                                if (result.ok) androidx.appcompat.app.AlertDialog.Builder(this).setTitle("تم التفعيل")
+                                    .setMessage(result.message).setPositiveButton("متابعة", null).show()
+                                else showActivationDialog(result.message)
+                            }
+                        }.start()
+                    }
+                    dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                        dialog.dismiss(); runLicenseCheck()
+                    }
+                }
+                dialog.show()
+            }
     }
 
     private fun showFirstLaunchProfile() {
