@@ -84,6 +84,19 @@ class HomeActivity : AppCompatActivity() {
         accountCard.addView(txt("◈", 28f, accent, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(12) } })
         accountCard.addView(accountInfo, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(accountCard)
+        val messagesCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(if (darkTheme) Color.rgb(25,35,57) else Color.rgb(235,241,255), 20)
+            setPadding(dp(15), dp(14), dp(15), dp(14)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+            isClickable = true; isFocusable = true
+            setOnClickListener { startActivity(Intent(this@HomeActivity, MessagesUpdatesActivity::class.java)) }
+        }
+        val messagesInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        messagesInfo.addView(txt("مركز الرسائل والتحديثات", 17f, ink, true).apply { gravity = Gravity.END })
+        messagesInfo.addView(txt("رسائل الإدارة • آخر الإصدارات", 12f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
+        messagesCard.addView(txt("✉", 26f, accent, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(10) } })
+        messagesCard.addView(messagesInfo, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(messagesCard)
 
         val footer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(surface, 18); setPadding(dp(14), dp(14), dp(14), dp(14)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) } }
         footer.addView(txt("أدواتك في مكان واحد", 15f, ink, true).apply { gravity = Gravity.CENTER })

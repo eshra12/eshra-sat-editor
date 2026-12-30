@@ -70,7 +70,52 @@ class ChannelAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChannelVH {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_channel, parent, false)
+        // Compact only the channel card geometry on phones. Do not hide the controls:
+        // channel names get more usable width and the row becomes less tall.
+        if (parent.resources.configuration.screenWidthDp <= 420) {
+            val card = v as? com.google.android.material.card.MaterialCardView
+            card?.let {
+                it.radius = dp(parent, 14).toFloat()
+                it.cardElevation = dp(parent, 2).toFloat()
+            }
+            val row = card?.getChildAt(0) as? LinearLayout
+            row?.setPadding(dp(parent, 7), dp(parent, 7), dp(parent, 7), dp(parent, 7))
+            val select = v.findViewById<CheckBox>(R.id.checkSelectChannel)
+            select?.let { setSize(it, dp(parent, 27), dp(parent, 32)); it.setPadding(0, 0, 0, 0) }
+            compactButton(v, R.id.btnMoveUp, dp(parent, 28), 14f, 2)
+            compactButton(v, R.id.btnMoveDown, dp(parent, 28), 14f, 2)
+            compactButton(v, R.id.btnMoveTo, dp(parent, 34), 11f, 3)
+            compactButton(v, R.id.btnEdit, dp(parent, 34), 14f, 4)
+            v.findViewById<TextView>(R.id.tvName)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            v.findViewById<TextView>(R.id.tvOffset)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            v.findViewById<TextView>(R.id.tvSatelliteIndex)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            v.findViewById<TextView>(R.id.tvGlobalIndex)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+        } else if (parent.resources.configuration.screenWidthDp <= 600) {
+            val card = v as? com.google.android.material.card.MaterialCardView
+            val row = card?.getChildAt(0) as? LinearLayout
+            row?.setPadding(dp(parent, 10), dp(parent, 9), dp(parent, 10), dp(parent, 9))
+            v.findViewById<TextView>(R.id.tvName)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            v.findViewById<TextView>(R.id.tvOffset)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        }
         return ChannelVH(v)
+    }
+
+    private fun dp(parent: ViewGroup, value: Int): Int =
+        (value * parent.resources.displayMetrics.density).toInt()
+
+    private fun setSize(view: View, width: Int, height: Int) {
+        view.layoutParams = view.layoutParams.apply { this.width = width; this.height = height }
+    }
+
+    private fun compactButton(root: View, id: Int, width: Int, textSize: Float, horizontalPadding: Int) {
+        val button = root.findViewById<com.google.android.material.button.MaterialButton>(id) ?: return
+        setSize(button, width, width)
+        button.textSize = textSize
+        button.setPadding(horizontalPadding, 0, horizontalPadding, 0)
+        button.minWidth = 0
+        button.minimumWidth = 0
+        button.insetTop = 0
+        button.insetBottom = 0
     }
 
     override fun onBindViewHolder(holder: ChannelVH, position: Int) {
