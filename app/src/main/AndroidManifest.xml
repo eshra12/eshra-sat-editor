@@ -10,6 +10,7 @@
         android:label="ESHRA SAT – محرر القنوات"
         android:supportsRtl="true"
         android:theme="@style/Theme.SunplusEditor">
+        <activity android:name=".AccountActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MessagesUpdatesActivity" android:exported="false" />
         <activity android:name=".SubscriptionActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".M3uEditorActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

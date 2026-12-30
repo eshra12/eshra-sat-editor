@@ -24,7 +24,7 @@ object EshraSubscriptionApi {
     } catch (_: Exception) { "unknown" }
 
     @Throws(Exception::class)
-    fun call(action: String, payload: JSONObject = JSONObject()): JSONObject {
+    fun call(action: String, payload: JSONObject = JSONObject(), accessToken: String? = null): JSONObject {
         val request = JSONObject(payload.toString()).put("action", action)
         val conn = (URL(FUNCTION_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -33,7 +33,7 @@ object EshraSubscriptionApi {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("apikey", PUBLISHABLE_KEY)
-            setRequestProperty("Authorization", "Bearer $PUBLISHABLE_KEY")
+            setRequestProperty("Authorization", "Bearer ${accessToken?.takeIf { it.isNotBlank() } ?: PUBLISHABLE_KEY}")
         }
         try {
             conn.outputStream.use { it.write(request.toString().toByteArray(Charsets.UTF_8)) }
@@ -49,20 +49,27 @@ object EshraSubscriptionApi {
     }
 
     fun register(context: Context): JSONObject {
-        return call("register_device", JSONObject()
+        val session = EshraAccountAuth.validSession(context)
+        val payload = JSONObject()
             .put("device_id", deviceId(context))
             .put("device_name", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
             .put("app_version", appVersion(context))
-            .put("android_version", Build.VERSION.RELEASE))
+            .put("android_version", Build.VERSION.RELEASE)
+        return if (session != null) call("account_register_device", payload, session.accessToken)
+               else call("register_device", payload)
     }
 
-    fun checkSubscription(context: Context): JSONObject = call(
-        "check_subscription", JSONObject().put("device_id", deviceId(context))
-    )
+    fun checkSubscription(context: Context): JSONObject {
+        val session = EshraAccountAuth.validSession(context)
+        val payload = JSONObject().put("device_id", deviceId(context))
+        return if (session != null) call("account_check_subscription", payload, session.accessToken)
+               else call("check_subscription", payload)
+    }
 
-    fun checkMessages(context: Context): JSONObject = call(
-        "get_messages", JSONObject().put("device_id", deviceId(context))
-    )
+    fun checkMessages(context: Context): JSONObject {
+        val session = EshraAccountAuth.validSession(context)
+        return call("get_messages", JSONObject().put("device_id", deviceId(context)), session?.accessToken)
+    }
 
     fun checkUpdate(context: Context): JSONObject = call(
         "check_update", JSONObject()

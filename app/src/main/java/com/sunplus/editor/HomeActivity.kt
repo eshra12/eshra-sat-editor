@@ -84,6 +84,16 @@ class HomeActivity : AppCompatActivity() {
         accountCard.addView(txt("◈", 28f, accent, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(12) } })
         accountCard.addView(accountInfo, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(accountCard)
+        val authCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(if (darkTheme) Color.rgb(24, 45, 62) else Color.rgb(230, 248, 250), 20)
+            setPadding(dp(15), dp(13), dp(15), dp(13)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+            isClickable = true; isFocusable = true
+            setOnClickListener { startActivity(Intent(this@HomeActivity, AccountActivity::class.java)) }
+        }
+        authCard.addView(txt("◎", 26f, accent, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(10) } })
+        authCard.addView(txt("حساب المستخدم  •  تسجيل / دخول / استعادة كلمة السر", 14f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(authCard)
         val messagesCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = rounded(if (darkTheme) Color.rgb(25,35,57) else Color.rgb(235,241,255), 20)
