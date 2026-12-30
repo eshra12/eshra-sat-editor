@@ -39,7 +39,7 @@ class AccountActivity : AppCompatActivity() {
         button("إنشاء حساب جديد") { runAuth("signup") }
         button("تسجيل الدخول") { runAuth("login") }
         button("نسيت كلمة المرور؟ إرسال رابط الاستعادة") { runAuth("reset") }
-        button("تسجيل الخروج من هذا الجهاز") { EshraAccountAuth.signOut(this); accountInfo.text = "غير مسجل الدخول"; status.text = "تم مسح جلسة الحساب من الجهاز" }
+        button("تسجيل الخروج من هذا الجهاز") { EshraAccountAuth.signOut(this); status.text = "تم مسح جلسة الحساب من الجهاز" }
         setContentView(ScrollView(this).apply { addView(root) })
     }
 }
