@@ -129,7 +129,9 @@ class MainActivity : AppCompatActivity() {
         spinnerSatellites = findViewById(R.id.spinnerSatellites)
         btnTheme = findViewById(R.id.btnTheme)
 
-        // Keep all editor controls visible on phones too; compact channel-row sizing is applied in ChannelAdapter.\n\n        val btnOpen: Button = findViewById(R.id.btnOpen)
+        // Keep all editor controls visible on phones too; compact channel-row sizing is applied in ChannelAdapter.
+
+        val btnOpen: Button = findViewById(R.id.btnOpen)
         val btnAutoArabize: Button = findViewById(R.id.btnAutoArabize)
         val btnSave: Button = findViewById(R.id.btnSave)
         val btnAutoSort: Button = findViewById(R.id.btnAutoSort)
