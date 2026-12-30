@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -13,68 +14,168 @@ import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
+/** Modern glassmorphism message and update center. */
 class MessagesUpdatesActivity : AppCompatActivity() {
     private val worker = Executors.newSingleThreadExecutor()
-    private lateinit var content: LinearLayout
-    private lateinit var state: TextView
-    private val bg = Color.rgb(10, 17, 27); private val cardColor = Color.rgb(21, 34, 51)
-    private val cyan = Color.rgb(74, 216, 232); private val muted = Color.rgb(163, 177, 194)
+    private lateinit var root: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var messagesBox: LinearLayout
+    private lateinit var updatesBox: LinearLayout
+    private lateinit var reload: TextView
+
+    private val navy = Color.rgb(7, 13, 27)
+    private val cyan = Color.rgb(89, 226, 245)
+    private val blue = Color.rgb(91, 143, 255)
+    private val white = Color.rgb(244, 249, 255)
+    private val muted = Color.rgb(166, 184, 207)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg; window.navigationBarColor = bg
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(22)); setBackgroundColor(bg) }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
-        content.addView(label("مركز الرسائل والتحديثات", 23f, Color.WHITE, true).apply { gravity = Gravity.END })
-        content.addView(label("رسائل الإدارة وآخر إصدارات التطبيق", 13f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(5), 0, dp(15)) })
-        state = label("جاري تحميل البيانات…", 13f, cyan, true); content.addView(state)
-        content.addView(label("رسائل الإدارة", 19f, Color.WHITE, true).apply { gravity = Gravity.END; setPadding(0, dp(16), 0, dp(8)) })
-        content.addView(label("التحديثات", 19f, Color.WHITE, true).apply { gravity = Gravity.END; setPadding(0, dp(16), 0, dp(8)) })
-        content.addView(button("إعادة تحميل") { load() }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(18) } })
-        content.addView(button("رجوع") { finish() }.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) } })
-        setContentView(scroll); load()
+        window.statusBarColor = navy
+        window.navigationBarColor = navy
+        window.decorView.systemUiVisibility = 0
+
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(24))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(navy, Color.rgb(12, 26, 48), Color.rgb(9, 17, 34)))
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            background = glass(intArrayOf(Color.rgb(30, 74, 113), Color.rgb(19, 38, 66)), 26, cyan)
+            setPadding(dp(19), dp(20), dp(19), dp(18))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }
+        }
+        hero.addView(label("✦  مركز الرسائل والتحديثات", 22f, white, true).apply { gravity = Gravity.END })
+        hero.addView(label("واجهة الإدارة والإصدارات بتصميم زجاجي", 13f, muted, false).apply {
+            gravity = Gravity.END; setPadding(0, dp(8), 0, dp(13))
+        })
+        status = label("◌  جاري تحميل البيانات…", 12f, cyan, true).apply { gravity = Gravity.END }
+        hero.addView(status)
+        root.addView(hero)
+
+        root.addView(section("✉", "رسائل الإدارة"))
+        messagesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(messagesBox)
+
+        root.addView(section("↻", "التحديثات"))
+        updatesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(updatesBox)
+
+        reload = actionButton("⟳  إعادة تحميل", cyan) { load() }
+        root.addView(reload, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(17) })
+        root.addView(actionButton("رجوع", Color.rgb(40, 58, 83)) { finish() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
+
+        setContentView(scroll)
+        load()
     }
+
     private fun load() {
-        state.text = "جاري الاتصال بالخادم…"
+        if (!::status.isInitialized) return
+        status.text = "◌  جاري الاتصال بخادم ESHRA SAT…"
+        reload.isEnabled = false
+        reload.alpha = .6f
         worker.execute {
             try {
-                val msgs = EshraSubscriptionApi.messagesFrom(EshraSubscriptionApi.checkMessages(this))
+                val msgResponse = EshraSubscriptionApi.checkMessages(this)
+                val msgs = EshraSubscriptionApi.messagesFrom(msgResponse)
                 val updateResponse = EshraSubscriptionApi.checkUpdate(this)
                 val update = updateResponse.optJSONObject("update") ?: updateResponse.optJSONObject("data") ?: updateResponse
                 runOnUiThread {
-                    while (content.childCount > 5) content.removeViewAt(5)
-                    state.text = "تم الاتصال • ${msgs.length()} رسالة"
-                    if (msgs.length() == 0) addCardAt(3, "لا توجد رسائل", "ستظهر رسائل الإدارة هنا.")
-                    else for (i in 0 until msgs.length()) {
-                        val m = msgs.optJSONObject(i) ?: JSONObject()
-                        val title = m.optString("title", "رسالة من الإدارة")
-                        val body = m.optString("body", m.optString("message", ""))
-                        val date = m.optString("created_at", "")
-                        addCardAt(3 + i, title, body + if (date.isNotBlank()) "\n$date" else "")
+                    messagesBox.removeAllViews()
+                    updatesBox.removeAllViews()
+                    status.text = "●  متصل بالخادم  •  ${msgs.length()} رسالة"
+                    if (msgs.length() == 0) {
+                        messagesBox.addView(infoCard("لا توجد رسائل جديدة", "هنا هتظهر رسائل الإدارة أول ما يتم نشرها."))
+                    } else {
+                        for (i in 0 until msgs.length()) {
+                            val item = msgs.optJSONObject(i) ?: JSONObject()
+                            val title = item.optString("title", "رسالة من الإدارة")
+                            val body = item.optString("body", item.optString("message", ""))
+                            val date = item.optString("created_at", "")
+                            messagesBox.addView(infoCard(title, body, date, item.optBoolean("mandatory", false)))
+                        }
                     }
+
                     val available = updateResponse.optBoolean("update_available", update.optBoolean("update_available", false))
                     val version = update.optString("latest_version", updateResponse.optString("latest_version", ""))
-                    val title = update.optString("title", if (available) "إصدار جديد $version" else "التطبيق محدث")
-                    val desc = update.optString("description", if (available) "يتوفر تحديث جديد." else "لا يوجد تحديث جديد متاح.")
+                    val title = update.optString("title", if (available) "إصدار جديد $version" else "أنت تستخدم أحدث إصدار")
+                    val description = update.optString("description", if (available) "يتوفر تحديث جديد للتطبيق." else "لا يوجد تحديث متاح حاليًا.")
                     val mandatory = update.optBoolean("mandatory", updateResponse.optBoolean("mandatory", false))
                     val url = update.optString("download_url", updateResponse.optString("download_url", ""))
-                    addCardAt(content.childCount - 2, title + if (mandatory) " • إجباري" else "", desc)
+                    updatesBox.addView(infoCard(title, description, if (version.isNotBlank()) "الإصدار $version" else "", mandatory,
+                        if (available) "تحديث متاح" else "الحالة الحالية"))
                     if (available && url.isNotBlank()) {
-                        val b = button("تحميل التحديث $version") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                        content.addView(b, content.childCount - 2)
+                        updatesBox.addView(actionButton("⬇  تحميل التحديث $version", cyan) {
+                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            catch (_: Exception) { status.text = "تعذر فتح رابط التحديث؛ راجع الرابط مع الإدارة." }
+                        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(7) })
                     }
+                    reload.isEnabled = true
+                    reload.alpha = 1f
                 }
-            } catch (e: Exception) { runOnUiThread { state.text = "فشل الاتصال: ${e.message ?: "تحقق من الإنترنت"}" } }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "!  تعذر الاتصال — تحقق من الإنترنت ثم أعد المحاولة"
+                    reload.isEnabled = true
+                    reload.alpha = 1f
+                    messagesBox.removeAllViews()
+                    messagesBox.addView(infoCard("تعذر تحميل الرسائل", "الرسائل لم تُحذف. أعد المحاولة عند توفر اتصال الإنترنت."))
+                }
+            }
         }
     }
-    private fun addCardAt(index: Int, title: String, body: String) {
-        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; background = rounded(cardColor, 17); setPadding(dp(14), dp(13), dp(14), dp(13)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) } }
-        card.addView(label(title, 16f, cyan, true).apply { gravity = Gravity.END })
-        card.addView(label(body.ifBlank { "—" }, 13f, Color.WHITE, false).apply { gravity = Gravity.END; setPadding(0, dp(6), 0, 0); setLineSpacing(dp(3).toFloat(), 1f) })
-        content.addView(card, index.coerceIn(0, content.childCount))
+
+    private fun section(icon: String, title: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(2), dp(9), dp(2), dp(9))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) }
+        addView(label(icon, 19f, cyan, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(35), dp(35)) })
+        addView(label(title, 18f, white, true).apply { gravity = Gravity.END })
     }
-    private fun button(t: String, click: () -> Unit) = TextView(this).apply { text=t; textSize=14f; setTextColor(Color.rgb(4,20,31)); gravity=Gravity.CENTER; background=rounded(cyan,15); isClickable=true; isFocusable=true; setOnClickListener { click() } }
-    private fun label(t: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply { text=t; textSize=size; setTextColor(color); if (bold) typeface=android.graphics.Typeface.DEFAULT_BOLD }
-    private fun rounded(c: Int, r: Int) = GradientDrawable().apply { setColor(c); cornerRadius=dp(r).toFloat(); setStroke(dp(1), Color.rgb(38,53,75)) }
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun infoCard(title: String, body: String, foot: String = "", mandatory: Boolean = false, badge: String = "رسالة") = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.END
+        background = glass(if (mandatory) intArrayOf(Color.rgb(61, 43, 68), Color.rgb(24, 31, 54)) else intArrayOf(Color.rgb(30, 48, 73), Color.rgb(17, 29, 49)), 20,
+            if (mandatory) Color.rgb(255, 142, 173) else Color.rgb(105, 177, 255))
+        setPadding(dp(15), dp(14), dp(15), dp(14))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+        addView(label("${if (mandatory) "⚠  " else "✧  "}$badge", 11f, if (mandatory) Color.rgb(255, 166, 190) else cyan, true).apply { gravity = Gravity.END })
+        addView(label(title, 17f, white, true).apply { gravity = Gravity.END; setPadding(0, dp(6), 0, dp(4)) })
+        addView(label(body.ifBlank { "—" }, 13f, white, false).apply {
+            gravity = Gravity.END; setLineSpacing(dp(3).toFloat(), 1f); setPadding(0, dp(3), 0, dp(4))
+        })
+        if (foot.isNotBlank()) addView(label(foot, 11f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
+    }
+
+    private fun actionButton(text: String, color: Int, click: () -> Unit) = TextView(this).apply {
+        this.text = text; textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(if (color == cyan) Color.rgb(5, 20, 35) else white)
+        gravity = Gravity.CENTER
+        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            if (color == cyan) intArrayOf(cyan, blue) else intArrayOf(Color.rgb(42, 61, 88), Color.rgb(28, 42, 65))).apply {
+            cornerRadius = dp(16).toFloat(); setStroke(dp(1), Color.argb(105, 164, 211, 255))
+        }
+        isClickable = true; isFocusable = true; setOnClickListener { click() }
+    }
+
+    private fun label(text: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
+        this.text = text; textSize = size; setTextColor(color)
+        if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+
+    private fun glass(colors: IntArray, radius: Int, stroke: Int) = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+        cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), Color.argb(150, Color.red(stroke), Color.green(stroke), Color.blue(stroke)))
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }

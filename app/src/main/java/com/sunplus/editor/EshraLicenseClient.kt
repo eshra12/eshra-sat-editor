@@ -30,8 +30,8 @@ object EshraLicenseClient {
         val body = JSONObject()
             .put("action", action)
             .put("device_fingerprint", fingerprint(context))
-            .put("app_version", "6.2.20")
-            .put("version_code", 50)
+            .put("app_version", "6.2.25")
+            .put("version_code", 53)
             .put("device_model", android.os.Build.MODEL ?: "Android")
         if (!code.isNullOrBlank()) body.put("activation_code", code)
         var conn: HttpURLConnection? = null
