@@ -1,16 +1,26 @@
-name: Build Android APK
+name: Build ESHRA SAT PRO v6.2.33 APK
 
 on:
   push:
-    branches: [ "main", "recovery-main" ]
+    branches: ["recovery-main"]
+    paths:
+      - "ESHRA_SAT_PRO_v6.2.33_PUBLIC_NO_ACCOUNT_MESSAGES_UPDATES_APP_SWITCH_ADMIN_REWORK.zip"
+      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Extract v6.2.33 source package
+        run: |
+          mkdir -p release-source
+          unzip -q ESHRA_SAT_PRO_v6.2.33_PUBLIC_NO_ACCOUNT_MESSAGES_UPDATES_APP_SWITCH_ADMIN_REWORK.zip -d release-source
+          test -f release-source/app/build.gradle.kts || test -f release-source/app/build.gradle
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -18,21 +28,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Accept preinstalled Android SDK licenses
-        run: |
-          mkdir -p "$ANDROID_HOME/licenses"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.4'
+          gradle-version: '8.9'
 
-      - name: Assemble Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build v6.2.33 Debug APK
+        run: gradle -p release-source assembleDebug --no-daemon
 
-      - name: Upload APK Artifact
+      - name: Upload v6.2.33 APK
         uses: actions/upload-artifact@v4
         with:
-          name: eshra-sat-pro-v6.2.27-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ESHRA-SAT-PRO-v6.2.33-debug-apk
+          path: release-source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
