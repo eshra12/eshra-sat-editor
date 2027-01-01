@@ -226,6 +226,25 @@ class MainActivity : AppCompatActivity() {
         recyclerChannels.layoutAnimation = null
         recyclerChannels.adapter = adapter
 
+        // Keep one continuous outer page scroll without asking RecyclerView to
+        // measure thousands of channel cards at once. Add the next 80 rows only
+        // when the user approaches the current end of the channel list.
+        val mainScroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.mainScroll)
+        mainScroll.setOnScrollChangeListener { scroll: androidx.core.widget.NestedScrollView, _, scrollY, _, _ ->
+            val content = scroll.getChildAt(0) ?: return@setOnScrollChangeListener
+            val remaining = content.bottom - (scrollY + scroll.height)
+            if (remaining <= dpUi(900) && !addingChannelRows && adapter.hasMoreRows()) {
+                addingChannelRows = true
+                recyclerChannels.post {
+                    try {
+                        adapter.appendDisplayedWindow(80)
+                    } finally {
+                        addingChannelRows = false
+                    }
+                }
+            }
+        }
+
         // One continuous page scroll on phones: header, editor tools, satellite
         // selector and the complete channel list move together in the same surface.
         // RecyclerView expands to its content and delegates vertical gestures to

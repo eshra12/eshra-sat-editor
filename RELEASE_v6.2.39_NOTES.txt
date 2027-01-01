@@ -1,0 +1,8 @@
+SAT Studio v6.2.39 (versionCode 67)
+
+- Fixed freezing when opening large channel lists inside the single-page mobile scroll.
+- Channel cards are now added incrementally in batches of 80 as the user approaches the end of the list.
+- Preserved one continuous page scroll for editor tools, satellite selector, and channel list.
+- Preserved existing channel editing and M3U/M3U8 source files.
+
+Build verification is pending GitHub Actions.

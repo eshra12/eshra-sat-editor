@@ -1,3 +1,8 @@
+# SAT Studio v6.2.39 — 2027-01-01
+
+- Fixed large-list freeze using incremental 80-channel batches within the single page scroll.
+- Updated Android version to 6.2.39 (versionCode 67).
+
 # Changelog
 
 ## v6.2.37 (versionCode 65)
