@@ -1,8 +1,6 @@
 name: SAT Studio 6.2.36 — Debug APK Build
 
 on:
-  push:
-    branches: ["recovery-main"]
   workflow_dispatch:
 
 permissions:
