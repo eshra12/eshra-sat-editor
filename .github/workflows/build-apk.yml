@@ -3,12 +3,6 @@ name: SAT Studio 6.2.36 — Signed Release Build
 on:
   push:
     branches: ["recovery-main"]
-    paths:
-      - "app/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
 permissions:
