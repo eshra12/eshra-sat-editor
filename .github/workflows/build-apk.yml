@@ -1,4 +1,4 @@
-name: SAT Studio 6.2.37 — Debug APK Build
+name: SAT Studio 6.2.38 — Debug APK Build
 
 on:
   push:
@@ -17,8 +17,8 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -q 'versionCode = 65' app/build.gradle.kts
-          grep -q 'versionName = "6.2.37"' app/build.gradle.kts
+          grep -q 'versionCode = 66' app/build.gradle.kts
+          grep -q 'versionName = "6.2.38"' app/build.gradle.kts
           grep -q 'applicationId = "com.sunplus.editor"' app/build.gradle.kts
 
       - name: Set up JDK 17
@@ -45,6 +45,6 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: SAT-Studio-v6.2.37-debug
+          name: SAT-Studio-v6.2.38-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

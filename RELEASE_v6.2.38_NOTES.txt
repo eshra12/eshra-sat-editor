@@ -1,0 +1,8 @@
+SAT Studio v6.2.38 (versionCode 66)
+
+- Changed the mobile editor to one continuous vertical page scroll.
+- Header, editing tools, satellite selector, and the complete channel list now scroll together.
+- Removed the separate channel-list scrolling surface on the main editor screen.
+- Kept the existing channel editing and M3U/M3U8 code unchanged.
+
+Package: com.sunplus.editor

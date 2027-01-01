@@ -18,3 +18,6 @@
 ## 6.2.35 (versionCode 63)
 - Existing M3U8 icon and playlist editor improvements.
 - Batched playlist rendering fix is present in the current repository history.
+
+## v6.2.38 (versionCode 66)
+- Unified mobile scrolling so the full editor page, satellite selector, and channel list move together.

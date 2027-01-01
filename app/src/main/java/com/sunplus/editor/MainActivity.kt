@@ -218,31 +218,20 @@ class MainActivity : AppCompatActivity() {
             // Prefetch more rows so fast flings have ready-to-bind channel cards.
             initialPrefetchItemCount = 24
         }
-        recyclerChannels.setHasFixedSize(true)
+        recyclerChannels.setHasFixedSize(false)
         recyclerChannels.setItemViewCacheSize(48)
         recyclerChannels.recycledViewPool.setMaxRecycledViews(0, 64)
         recyclerChannels.itemAnimator = null
-        recyclerChannels.isNestedScrollingEnabled = true
+        recyclerChannels.isNestedScrollingEnabled = false
         recyclerChannels.layoutAnimation = null
         recyclerChannels.adapter = adapter
 
-        // The channel list is now the only scrolling region. Append rows in batches
-        // as the user reaches the end, keeping the header and satellite selector fixed.
-        recyclerChannels.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                if (dy > 0) {
-                    val lm = rv.layoutManager as? LinearLayoutManager ?: return
-                    val last = lm.findLastVisibleItemPosition()
-                    if (last >= adapter.itemCount - 25 && adapter.hasMoreRows()) {
-                        adapter.appendDisplayedWindow(150)
-                    }
-                }
-            }
-        })
-        findViewById<FastScrollerView>(R.id.fastScroller).apply {
-            visibility = View.VISIBLE
-            bringToFront()
-        }
+        // One continuous page scroll on phones: header, editor tools, satellite
+        // selector and the complete channel list move together in the same surface.
+        // RecyclerView expands to its content and delegates vertical gestures to
+        // the outer NestedScrollView instead of creating a second scroll area.
+        recyclerChannels.isNestedScrollingEnabled = false
+        findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
 
         // Keep startup rendering static and lightweight on low-memory devices.
 
