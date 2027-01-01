@@ -70,30 +70,6 @@ class HomeActivity : AppCompatActivity() {
             }
         }, params = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }))
 
-        val accountCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(if (darkTheme) Color.rgb(18, 39, 58) else Color.rgb(226, 242, 251), 22)
-            setPadding(dp(16), dp(15), dp(16), dp(15))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) }
-            isClickable = true; isFocusable = true
-            setOnClickListener { startActivity(Intent(this@HomeActivity, SubscriptionActivity::class.java)) }
-        }
-        val accountInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
-        accountInfo.addView(txt("الاشتراك والحساب", 17f, ink, true).apply { gravity = Gravity.END })
-        accountInfo.addView(txt("عرض حالة الجهاز وتجديد الاشتراك", 12f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
-        accountCard.addView(txt("◈", 28f, accent, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(12) } })
-        accountCard.addView(accountInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(accountCard)
-        val authCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(if (darkTheme) Color.rgb(24, 45, 62) else Color.rgb(230, 248, 250), 20)
-            setPadding(dp(15), dp(13), dp(15), dp(13)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
-            isClickable = true; isFocusable = true
-            setOnClickListener { startActivity(Intent(this@HomeActivity, AccountActivity::class.java)) }
-        }
-        authCard.addView(txt("◎", 26f, accent, true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(10) } })
-        authCard.addView(txt("حساب المستخدم  •  تسجيل / دخول / استعادة كلمة السر", 14f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(authCard)
         val messagesCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = rounded(if (darkTheme) Color.rgb(25,35,57) else Color.rgb(235,241,255), 20)
@@ -113,56 +89,25 @@ class HomeActivity : AppCompatActivity() {
         footer.addView(txt("ملفات القنوات • التعديل • التصدير", 12f, muted, false).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
         content.addView(footer)
         setContentView(scroll)
-        showFirstLaunchProfile()
 
     }
 
     override fun onResume() {
         super.onResume()
-        if (!accessCheckStarted) {
-            accessCheckStarted = true
-            checkSubscriptionGate()
-        }
-    }
-
-    private fun checkSubscriptionGate() {
-        val profile = getSharedPreferences("user_profile", MODE_PRIVATE)
-        if (profile.getString("name", "").isNullOrBlank() || profile.getString("phone", "").isNullOrBlank()) return
-        if (accessCheckRunning) return
-        accessCheckRunning = true
-        accessWorker.execute {
-            try {
-                EshraSubscriptionApi.register(this)
-                val result = EshraSubscriptionApi.checkSubscription(this)
-                val status = result.optString("status", result.optJSONObject("subscription")?.optString("status", "unknown") ?: "unknown").lowercase()
-                runOnUiThread {
-                    accessCheckRunning = false
-                    if (status == "trial" || status == "subscribed" || status == "active") {
-                        if (!extrasChecked) {
-                            extrasChecked = true
-                            checkMessagesAndUpdates()
-                        }
-                    } else {
-                        accessCheckStarted = false
-                        startActivity(Intent(this, SubscriptionActivity::class.java))
-                    }
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    accessCheckRunning = false
-                    accessCheckStarted = false
-                    startActivity(Intent(this, SubscriptionActivity::class.java).putExtra("network_error", e.message ?: ""))
-                }
-            }
-        }
+        checkMessagesAndUpdates()
+        UpdateInstaller.resumePendingInstall(this)
+        GlobalAppLock.attach(this)
     }
 
     private fun checkMessagesAndUpdates() {
         accessWorker.execute {
             try {
-                val update = EshraSubscriptionApi.checkUpdate(this)
+                val update = EshraPublicServiceApi.checkUpdate(this)
                 val updateData = update.optJSONObject("update") ?: update.optJSONObject("data") ?: update
-                val available = update.optBoolean("update_available", updateData.optBoolean("update_available", false))
+                val installedCode = EshraPublicServiceApi.appVersionCode(this)
+                val latestCode = updateData.optLong("version_code", update.optLong("version_code", 0L))
+                val serverAvailable = update.optBoolean("update_available", updateData.optBoolean("update_available", false))
+                val available = serverAvailable && latestCode > installedCode
                 if (available) {
                     val mandatory = update.optBoolean("mandatory", updateData.optBoolean("mandatory", false))
                     val version = updateData.optString("latest_version", update.optString("latest_version", ""))
@@ -175,8 +120,7 @@ class HomeActivity : AppCompatActivity() {
                             .setMessage(description)
                             .setPositiveButton("تحميل التحديث") { _, _ ->
                                 if (url.isNotBlank()) {
-                                    try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                                    catch (_: Exception) { android.widget.Toast.makeText(this, "رابط التحديث غير صالح", android.widget.Toast.LENGTH_LONG).show() }
+                                    UpdateInstaller.downloadAndInstall(this, url, version)
                                 } else android.widget.Toast.makeText(this, "الإدارة لم تضف رابط التحميل بعد", android.widget.Toast.LENGTH_LONG).show()
                             }
                         if (!mandatory) dialog.setNegativeButton("لاحقًا", null)
@@ -184,13 +128,14 @@ class HomeActivity : AppCompatActivity() {
                         shown.setCancelable(!mandatory)
                         shown.setCanceledOnTouchOutside(!mandatory)
                         shown.show()
+                        styleModernPopup(shown, mandatory)
                     }
                 }
             } catch (_: Exception) { /* A failed optional check must not crash the editor. */ }
 
             try {
-                val response = EshraSubscriptionApi.checkMessages(this)
-                val messages = EshraSubscriptionApi.messagesFrom(response)
+                val response = EshraPublicServiceApi.checkMessages(this)
+                val messages = EshraPublicServiceApi.messagesFrom(response)
                 if (messages.length() > 0) {
                     val first = messages.optJSONObject(0) ?: JSONObject()
                     val title = first.optString("title", "رسالة من الإدارة")
@@ -203,113 +148,45 @@ class HomeActivity : AppCompatActivity() {
                         dialog.setCancelable(!mandatory)
                         dialog.setCanceledOnTouchOutside(!mandatory)
                         dialog.show()
+                        styleModernPopup(dialog, mandatory)
                     }
                 }
             } catch (_: Exception) { /* Messages are non-blocking if the network is unavailable. */ }
         }
     }
 
-    private fun showFirstLaunchProfile() {
-        val prefs = getSharedPreferences("user_profile", MODE_PRIVATE)
-        if (!prefs.getString("name", null).isNullOrBlank() && !prefs.getString("phone", null).isNullOrBlank()) return
-
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(22), dp(22), dp(20))
-            background = rounded(surface, 28)
+    private fun styleModernPopup(dialog: androidx.appcompat.app.AlertDialog, mandatory: Boolean) {
+        val navy = Color.rgb(14, 25, 42)
+        val panel = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.rgb(25, 43, 66), navy)).apply {
+            cornerRadius = dp(22).toFloat()
+            setStroke(dp(1), if (mandatory) Color.rgb(220, 105, 145) else Color.rgb(65, 151, 190))
         }
-        val emblem = TextView(this).apply {
-            text = "✦"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            background = gradient(intArrayOf(accent, Color.rgb(0, 83, 174)), 22)
-            layoutParams = LinearLayout.LayoutParams(dp(68), dp(68)).apply { gravity = Gravity.CENTER; bottomMargin = dp(14) }
-        }
-        panel.addView(emblem)
-        panel.addView(txt("مرحبًا بك في ESHRA SAT", 21f, ink, true).apply { gravity = Gravity.CENTER })
-        panel.addView(txt("خلّينا نجهّز تجربتك قبل البداية", 13f, muted, false).apply {
-            gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(18))
-        })
-
-        fun inputField(hintText: String, phone: Boolean = false): android.widget.EditText {
-            return android.widget.EditText(this).apply {
-                hint = hintText
-                setSingleLine(true)
-                textSize = 16f
-                setTextColor(ink)
-                setHintTextColor(muted)
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                setPadding(dp(16), 0, dp(16), 0)
-                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    if (darkTheme) intArrayOf(Color.rgb(30, 46, 66), Color.rgb(23, 36, 53))
-                    else intArrayOf(Color.WHITE, Color.rgb(239, 246, 251))).apply {
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), if (darkTheme) Color.rgb(72, 101, 130) else Color.rgb(190, 213, 229))
-                }
-                if (phone) inputType = android.text.InputType.TYPE_CLASS_PHONE
-                layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) }
-            }
-        }
-        val nameInput = inputField("الاسم")
-        val phoneInput = inputField("رقم الهاتف", true)
-        panel.addView(nameInput)
-        panel.addView(phoneInput)
-        panel.addView(txt("بياناتك تُحفظ على هذا الجهاز لعرض الترحيب بك", 11f, muted, false).apply {
-            gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(14))
-        })
-        val startButton = TextView(this).apply {
-            text = "ابدأ الاستخدام  ←"
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(accent, Color.rgb(0, 91, 174))).apply {
-                cornerRadius = dp(17).toFloat()
-                setStroke(dp(1), if (darkTheme) Color.rgb(105, 221, 240) else Color.rgb(0, 112, 177))
-            }
-            elevation = dp(4).toFloat()
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(2) }
-        }
-        panel.addView(startButton)
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(panel).setCancelable(false).create()
-        startButton.setOnClickListener {
-            val name = nameInput.text.toString().trim()
-            val phone = phoneInput.text.toString().trim()
-            if (name.isBlank()) { nameInput.error = "اكتب اسمك"; return@setOnClickListener }
-            if (phone.filter { it.isDigit() }.length < 7) { phoneInput.error = "اكتب رقم هاتف صحيح"; return@setOnClickListener }
-            prefs.edit().putString("name", name).putString("phone", phone).apply()
-            dialog.dismiss()
-            showWelcomeSuccess(name)
-        }
-        dialog.show()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setBackgroundDrawable(panel)
         dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
-    }
-
-    private fun showWelcomeSuccess(name: String) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            setPadding(dp(24), dp(24), dp(24), dp(22)); background = rounded(surface, 26)
+        val accentColor = if (mandatory) Color.rgb(255, 145, 177) else Color.rgb(91, 220, 240)
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
+            setTextColor(accentColor)
+            typeface = Typeface.DEFAULT_BOLD
+            textSize = 14f
         }
-        card.addView(TextView(this).apply {
-            text = "✓"; textSize = 34f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            background = gradient(intArrayOf(Color.rgb(34, 184, 130), Color.rgb(16, 128, 104)), 40)
-            layoutParams = LinearLayout.LayoutParams(dp(70), dp(70)).apply { gravity = Gravity.CENTER; bottomMargin = dp(14) }
-        })
-        card.addView(txt("أهلًا $name!", 22f, ink, true).apply { gravity = Gravity.CENTER })
-        card.addView(txt("تم حفظ بياناتك بنجاح. نورت ESHRA SAT", 13f, muted, false).apply {
-            gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(14))
-        })
-        val done = androidx.appcompat.app.AlertDialog.Builder(this).setView(card).setCancelable(false).create()
-        card.addView(pill("متابعة", soft, accent).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-            setOnClickListener { done.dismiss(); recreate() }
-        })
-        done.show()
-        done.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        done.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), -2)
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.apply {
+            setTextColor(Color.rgb(190, 210, 232))
+            typeface = Typeface.DEFAULT_BOLD
+            textSize = 14f
+        }
+        dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            textSize = 19f
+        }
+        dialog.findViewById<TextView>(android.R.id.message)?.apply {
+            setTextColor(Color.rgb(224, 235, 247))
+            textSize = 15f
+            setLineSpacing(dp(5).toFloat(), 1.04f)
+            textDirection = View.TEXT_DIRECTION_RTL
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_END
+        }
     }
 
     /** Modern engine chooser used by both home shortcuts before opening the system file picker. */

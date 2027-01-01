@@ -115,6 +115,15 @@ Deno.serve(async (req) => {
       }, 400);
     }
 
+    // Public app-wide availability switch (read-only for app clients).
+    if (action === "get_app_status") {
+      const { data: setting, error } = await db.from("app_settings")
+        .select("setting_value").eq("setting_key", "app_status").maybeSingle();
+      if (error) return response({ success: false, message: "App status unavailable" }, 500);
+      const value = setting?.setting_value ?? { app_enabled: true, message: "التطبيق متوقف مؤقتًا من الإدارة." };
+      return response({ success: true, app_enabled: value.app_enabled !== false, message: String(value.message || "التطبيق متوقف مؤقتًا من الإدارة.") });
+    }
+
     // =====================================
     // DEVICE REGISTRATION
     // =====================================
@@ -333,69 +342,12 @@ Deno.serve(async (req) => {
         }, 500);
       }
 
-      let isSubscribed = false;
-      let isTrial = false;
-      const messageAuth = req.headers.get("Authorization") || "";
-      if (messageAuth.startsWith("Bearer ")) {
-        const messageToken = messageAuth.slice(7).trim();
-        const messageAuthClient = createClient(SUPABASE_URL, ANON_KEY);
-        const { data: { user: messageUser }, error: messageAuthError } = await messageAuthClient.auth.getUser(messageToken);
-        if (!messageAuthError && messageUser) {
-          const { data: accountSub } = await db.from("eshra_account_subscriptions").select("id")
-            .eq("user_id",messageUser.id).eq("status","active").gt("expires_at",now).limit(1).maybeSingle();
-          isSubscribed = !!accountSub;
-        }
-      }
-
-      if (device_id && !isSubscribed) {
-        const { data: subscription } = await db
-          .from("subscriptions")
-          .select("id")
-          .eq("device_id", device_id)
-          .eq("status", "active")
-          .gt("expires_at", now)
-          .limit(1)
-          .maybeSingle();
-
-        isSubscribed = !!subscription;
-
-        if (!isSubscribed) {
-          const { data: device } = await db
-            .from("devices")
-            .select("trial_ends_at, status")
-            .eq("device_id", device_id)
-            .maybeSingle();
-
-          isTrial =
-            !!device &&
-            device.status === "active" &&
-            !!device.trial_ends_at &&
-            new Date(device.trial_ends_at) > new Date();
-        }
-      }
-
+      // Public messaging is account-free: no registration, subscription, or trial gating.
       const filtered = (messages || []).filter((message) => {
         const target = message.target || "all";
-
-        if (target === "all") {
-          return true;
-        }
-
-        if (
-          target === "specific" &&
-          message.target_device_id === device_id
-        ) {
-          return true;
-        }
-
-        if (target === "subscribers" && isSubscribed) {
-          return true;
-        }
-
-        if (target === "trial" && isTrial) {
-          return true;
-        }
-
+        if (target === "all") return true;
+        if (target === "specific" && message.target_device_id === device_id) return true;
+        // Subscriber/trial-targeted messages are intentionally excluded in public mode.
         return false;
       });
 
@@ -541,6 +493,18 @@ Deno.serve(async (req) => {
           success: false,
           message: "Admin access denied",
         }, 403);
+      }
+
+      if (action === "admin_set_app_status") {
+        const app_enabled = body.app_enabled === true || body.app_enabled === "true";
+        const message = getString(body.message) || "التطبيق متوقف مؤقتًا من الإدارة.";
+        const value = { app_enabled, message };
+        const { error } = await db.from("app_settings").upsert({
+          setting_key: "app_status", setting_value: value, updated_at: new Date().toISOString(), updated_by: admin.id,
+        }, { onConflict: "setting_key" });
+        if (error) return response({ success: false, message: "Unable to update app status" }, 500);
+        await logAdminAction(admin.id, "set_app_status", "app", "global", value);
+        return response({ success: true, ...value });
       }
 
       // =====================================

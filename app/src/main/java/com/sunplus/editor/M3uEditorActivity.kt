@@ -105,8 +105,13 @@ class M3uEditorActivity : AppCompatActivity() {
             root.addView(groupMoveBar, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6); bottomMargin=dp(4) })
             root.addView(text("تعديل الاسم والحذف والترتيب، مع الحفاظ على روابط البث.",12f,muted,false).apply { gravity=Gravity.CENTER; setPadding(0,dp(6),0,0) })
             setContentView(root); render()
-            if (savedInstanceState == null && intent.getBooleanExtra("pick_file_on_start", false)) {
-                root.post { openFile.launch(arrayOf("*/*")) }
+            if (savedInstanceState == null) {
+                val incoming = intent.data ?: (intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+                if (incoming != null && (intent.action == Intent.ACTION_VIEW || intent.action == Intent.ACTION_SEND)) {
+                    root.post { readPlaylist(incoming) }
+                } else if (intent.getBooleanExtra("pick_file_on_start", false)) {
+                    root.post { openFile.launch(arrayOf("*/*")) }
+                }
             }
         } catch (e: Throwable) {
             val report = android.util.Log.getStackTraceString(e)
@@ -121,15 +126,22 @@ class M3uEditorActivity : AppCompatActivity() {
 
     private fun readPlaylist(uri: Uri) {
         try {
-            val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("تعذر قراءة الملف")
-            val lines = content.removePrefix("\uFEFF").lines()
+            val raw = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("تعذر قراءة الملف")
+            val content = when {
+                raw.size >= 2 && raw[0] == 0xFF.toByte() && raw[1] == 0xFE.toByte() -> String(raw, 2, raw.size - 2, Charsets.UTF_16LE)
+                raw.size >= 2 && raw[0] == 0xFE.toByte() && raw[1] == 0xFF.toByte() -> String(raw, 2, raw.size - 2, Charsets.UTF_16BE)
+                else -> raw.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+            }
+            val lines = content.replace("\u0000", "").replace("\r\n", "\n").replace('\r', '\n').lines()
             playlistHeader = lines.firstOrNull { it.trim().startsWith("#EXTM3U") } ?: "#EXTM3U"
             channels.clear(); selectedChannels.clear(); var ext = "#EXTINF:-1"
             lines.forEach { raw -> val line=raw.trim(); when {
                 line.startsWith("#EXTINF", true) -> ext=line
                 line.isNotEmpty() && !line.startsWith("#") -> { val name=ext.substringAfterLast(',', "قناة").trim().ifBlank { "قناة" }; channels.add(Channel(ext,name,line)); ext="#EXTINF:-1" }
             } }
-            render(); toast("تم فتح ${channels.size} قناة")
+            render()
+            if (channels.isEmpty()) toast("الملف اتفتح لكن مفيهوش روابط قنوات قابلة للتحرير")
+            else toast("تم فتح ${channels.size} قناة")
         } catch (e: Exception) { toast("تعذر فتح القائمة: ${e.message ?: "ملف غير صالح"}") }
     }
     private fun queryDisplayName(uri: Uri): String? {
@@ -228,4 +240,9 @@ class M3uEditorActivity : AppCompatActivity() {
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
     private class SimpleWatcher(val changed:()->Unit):android.text.TextWatcher { override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){changed()};override fun afterTextChanged(s:android.text.Editable?){} }
+
+    override fun onResume() {
+        super.onResume()
+        GlobalAppLock.attach(this)
+    }
 }

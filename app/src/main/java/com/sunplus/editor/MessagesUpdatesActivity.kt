@@ -82,9 +82,9 @@ class MessagesUpdatesActivity : AppCompatActivity() {
         reload.alpha = .6f
         worker.execute {
             try {
-                val msgResponse = EshraSubscriptionApi.checkMessages(this)
-                val msgs = EshraSubscriptionApi.messagesFrom(msgResponse)
-                val updateResponse = EshraSubscriptionApi.checkUpdate(this)
+                val msgResponse = EshraPublicServiceApi.checkMessages(this)
+                val msgs = EshraPublicServiceApi.messagesFrom(msgResponse)
+                val updateResponse = EshraPublicServiceApi.checkUpdate(this)
                 val update = updateResponse.optJSONObject("update") ?: updateResponse.optJSONObject("data") ?: updateResponse
                 runOnUiThread {
                     messagesBox.removeAllViews()
@@ -102,19 +102,26 @@ class MessagesUpdatesActivity : AppCompatActivity() {
                         }
                     }
 
-                    val available = updateResponse.optBoolean("update_available", update.optBoolean("update_available", false))
-                    val version = update.optString("latest_version", updateResponse.optString("latest_version", ""))
-                    val title = update.optString("title", if (available) "إصدار جديد $version" else "أنت تستخدم أحدث إصدار")
-                    val description = update.optString("description", if (available) "يتوفر تحديث جديد للتطبيق." else "لا يوجد تحديث متاح حاليًا.")
-                    val mandatory = update.optBoolean("mandatory", updateResponse.optBoolean("mandatory", false))
-                    val url = update.optString("download_url", updateResponse.optString("download_url", ""))
-                    updatesBox.addView(infoCard(title, description, if (version.isNotBlank()) "الإصدار $version" else "", mandatory,
-                        if (available) "تحديث متاح" else "الحالة الحالية"))
-                    if (available && url.isNotBlank()) {
-                        updatesBox.addView(actionButton("⬇  تحميل التحديث $version", cyan) {
-                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                            catch (_: Exception) { status.text = "تعذر فتح رابط التحديث؛ راجع الرابط مع الإدارة." }
-                        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(7) })
+                    val installedCode = EshraPublicServiceApi.appVersionCode(this)
+                    val latestCode = update.optLong("version_code", updateResponse.optLong("version_code", 0L))
+                    val serverAvailable = updateResponse.optBoolean("update_available", update.optBoolean("update_available", false))
+                    val available = serverAvailable && latestCode > installedCode
+                    // Never render update cards when this build is already installed, even if the server flags it mandatory.
+                    if (available) {
+                        val version = update.optString("latest_version", updateResponse.optString("latest_version", ""))
+                        val title = update.optString("title", "إصدار جديد $version")
+                        val description = update.optString("description", "يتوفر تحديث جديد للتطبيق.")
+                        val mandatory = update.optBoolean("mandatory", updateResponse.optBoolean("mandatory", false))
+                        val url = update.optString("download_url", updateResponse.optString("download_url", ""))
+                        updatesBox.addView(infoCard(title, description, if (version.isNotBlank()) "الإصدار $version" else "", mandatory, "تحديث متاح"))
+                        if (url.isNotBlank()) {
+                            updatesBox.addView(actionButton("⬇  تحميل التحديث $version", cyan) {
+                                UpdateInstaller.downloadAndInstall(this, url, version)
+                            }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(7) })
+                        }
+                    } else {
+                        // No update card or button when this app is already up to date.
+                        updatesBox.removeAllViews()
                     }
                     reload.isEnabled = true
                     reload.alpha = 1f
@@ -148,8 +155,31 @@ class MessagesUpdatesActivity : AppCompatActivity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         addView(label("${if (mandatory) "⚠  " else "✧  "}$badge", 11f, if (mandatory) Color.rgb(255, 166, 190) else cyan, true).apply { gravity = Gravity.END })
         addView(label(title, 17f, white, true).apply { gravity = Gravity.END; setPadding(0, dp(6), 0, dp(4)) })
-        addView(label(body.ifBlank { "—" }, 13f, white, false).apply {
-            gravity = Gravity.END; setLineSpacing(dp(3).toFloat(), 1f); setPadding(0, dp(3), 0, dp(4))
+        // High-contrast message panel: keep the content readable on every
+        // Android theme (dark or light) instead of placing white text directly
+        // over a dark gradient card.
+        addView(TextView(this@MessagesUpdatesActivity).apply {
+            text = body.ifBlank { "—" }
+            textSize = 15f
+            setTextColor(Color.rgb(18, 31, 49))
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            gravity = Gravity.END
+            textDirection = View.TEXT_DIRECTION_RTL
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_END
+            setLineSpacing(dp(5).toFloat(), 1.08f)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(247, 251, 255), Color.rgb(225, 239, 250))
+            ).apply {
+                cornerRadius = dp(13).toFloat()
+                setStroke(dp(1), Color.rgb(151, 190, 220))
+            }
+            setTextIsSelectable(true)
+            this.layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(3)
+            }
         })
         if (foot.isNotBlank()) addView(label(foot, 11f, muted, false).apply { gravity = Gravity.END; setPadding(0, dp(5), 0, 0) })
     }
@@ -178,4 +208,9 @@ class MessagesUpdatesActivity : AppCompatActivity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
+
+    override fun onResume() {
+        super.onResume()
+        GlobalAppLock.attach(this)
+    }
 }

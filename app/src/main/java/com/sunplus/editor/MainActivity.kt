@@ -180,7 +180,7 @@ class MainActivity : AppCompatActivity() {
         (recyclerChannels.parent as? android.view.ViewGroup)?.let { parent ->
             val wrapper = parent as? FrameLayout
             wrapper?.addView(tvSelectionStatus, FrameLayout.LayoutParams(-1, dpUi(38), android.view.Gravity.TOP))
-            recyclerChannels.setPadding(recyclerChannels.paddingLeft, dpUi(38), recyclerChannels.paddingRight, dpUi(62))
+            recyclerChannels.setPadding(recyclerChannels.paddingLeft, dpUi(38), dpUi(36), dpUi(8))
             val moveBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER
@@ -211,13 +211,16 @@ class MainActivity : AppCompatActivity() {
                 leftMargin = dpUi(8); rightMargin = dpUi(8); bottomMargin = dpUi(6)
             })
             selectionMoveBar = moveBar
+            recyclerChannels.setPadding(recyclerChannels.paddingLeft, dpUi(38), dpUi(36), dpUi(8))
         }
 
         recyclerChannels.layoutManager = LinearLayoutManager(this).apply {
-            initialPrefetchItemCount = 12
+            // Prefetch more rows so fast flings have ready-to-bind channel cards.
+            initialPrefetchItemCount = 24
         }
-        recyclerChannels.setHasFixedSize(false)
-        recyclerChannels.setItemViewCacheSize(24)
+        recyclerChannels.setHasFixedSize(true)
+        recyclerChannels.setItemViewCacheSize(48)
+        recyclerChannels.recycledViewPool.setMaxRecycledViews(0, 64)
         recyclerChannels.itemAnimator = null
         recyclerChannels.isNestedScrollingEnabled = true
         recyclerChannels.layoutAnimation = null
@@ -236,7 +239,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
-        findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
+        findViewById<FastScrollerView>(R.id.fastScroller).apply {
+            visibility = View.VISIBLE
+            bringToFront()
+        }
 
         // Keep startup rendering static and lightweight on low-memory devices.
 
@@ -1267,7 +1273,12 @@ class MainActivity : AppCompatActivity() {
     private fun updateSelectionStatus() {
         if (!::tvSelectionStatus.isInitialized) return
         tvSelectionStatus.text = "☑ ${selectedChannelIds.size} قناة محددة   •   اضغط لإجراءات المجموعة"
-        selectionMoveBar?.visibility = if (selectedChannelIds.isEmpty()) View.GONE else View.VISIBLE
+        val hasSelection = selectedChannelIds.isNotEmpty()
+        selectionMoveBar?.visibility = if (hasSelection) View.VISIBLE else View.GONE
+        // Reserve bottom space for group controls only while they are actually shown.
+        if (::recyclerChannels.isInitialized) {
+            recyclerChannels.setPadding(recyclerChannels.paddingLeft, dpUi(38), dpUi(36), dpUi(if (hasSelection) 62 else 8))
+        }
     }
 
     private fun selectAllVisible() {
@@ -1630,4 +1641,9 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+
+    override fun onResume() {
+        super.onResume()
+        GlobalAppLock.attach(this)
+    }
 }

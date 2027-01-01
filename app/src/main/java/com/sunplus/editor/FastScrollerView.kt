@@ -66,8 +66,11 @@ class FastScrollerView @JvmOverloads constructor(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 dragging = true
-                val fraction = (event.y / height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val usableTop = 8f * density
+                val usableHeight = (height - 16f * density).coerceAtLeast(1f)
+                val fraction = ((event.y - usableTop) / usableHeight).coerceIn(0f, 1f)
                 val target = (fraction * (count - 1)).toInt().coerceIn(0, count - 1)
+                // A direct jump avoids queuing hundreds of intermediate smooth-scroll frames.
                 (rv.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(target, 0)
                 parent?.requestDisallowInterceptTouchEvent(true)
                 invalidate()

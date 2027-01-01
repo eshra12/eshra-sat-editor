@@ -1,10 +1,13 @@
-name: Build ESHRA SAT PRO v6.2.33 APK
+name: ESHRA SAT PRO v6.2.35 Direct Source Build
 
 on:
   push:
     branches: ["recovery-main"]
     paths:
-      - "ESHRA_SAT_PRO_v6.2.33_PUBLIC_NO_ACCOUNT_MESSAGES_UPDATES_APP_SWITCH_ADMIN_REWORK.zip"
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
@@ -13,14 +16,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Extract v6.2.33 source package
+      - name: Verify source version
         run: |
-          mkdir -p release-source
-          unzip -q ESHRA_SAT_PRO_v6.2.33_PUBLIC_NO_ACCOUNT_MESSAGES_UPDATES_APP_SWITCH_ADMIN_REWORK.zip -d release-source
-          test -f release-source/app/build.gradle.kts || test -f release-source/app/build.gradle
+          grep -q 'versionCode = 63' app/build.gradle.kts
+          grep -q 'versionName = "6.2.35"' app/build.gradle.kts
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -33,12 +35,17 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build v6.2.33 Debug APK
-        run: gradle -p release-source assembleDebug --no-daemon
+      - name: Build APK from repository source
+        run: gradle assembleDebug --no-daemon
 
-      - name: Upload v6.2.33 APK
+      - name: Verify APK
+        run: |
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          echo "APK built from direct repository source"
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ESHRA-SAT-PRO-v6.2.33-debug-apk
-          path: release-source/app/build/outputs/apk/debug/app-debug.apk
+          name: ESHRA-SAT-PRO-v6.2.35-direct-source
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
