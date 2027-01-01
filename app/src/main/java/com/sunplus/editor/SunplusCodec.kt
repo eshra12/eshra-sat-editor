@@ -293,7 +293,8 @@ object SunplusCodec {
 
     /** Merge selected satellites from another DB15 database into the open database.
      * Satellite, transponder and channel tables are rebuilt together so references remain valid.
-     * Records are copied verbatim; existing destination records are preserved.
+     * Existing destination records are preserved; imported channel records are converted
+     * between the supported 92/96/100/104-byte layouts using their common 92-byte core.
      */
     fun mergeSatellites(destinationBytes: ByteArray, donorBytes: ByteArray, selectedSatelliteNames: Set<String>): ByteArray {
         data class Layout(val satCount: Int, val tpCount: Int, val tvCount: Int, val radioCount: Int,
@@ -311,7 +312,20 @@ object SunplusCodec {
             return Layout(sat,tp,tv,radio,satBase,tpBaseLong.toInt(),chBaseLong.toInt(),rs)
         }
         val dst = layout(destinationBytes); val src = layout(donorBytes)
-        require(dst.recordSize == src.recordSize) { "لا يمكن دمج ملفين يختلف حجم سجل القناة فيهما (${dst.recordSize} و${src.recordSize} بايت). احفظ كل ملف منفصلًا لتجنب إتلاف البيانات." }
+        // DB15 variants share the first 92 bytes of the channel record used by
+        // this editor (kind, name, TP reference and common tuning fields). Some
+        // firmware variants append 4 or 8 or 12 bytes. Rebuild each imported
+        // record at the destination width instead of rejecting cross-width merges.
+        // Bytes beyond the common 92-byte layout are firmware-specific and are
+        // not interpreted by this editor; they are zero-filled when the target
+        // record is wider and omitted when the target is narrower.
+        fun convertChannelRecord(source: ByteArray, targetSize: Int): ByteArray {
+            require(source.size in setOf(92, 96, 100, 104)) { "حجم سجل المصدر غير مدعوم: ${source.size}" }
+            require(targetSize in setOf(92, 96, 100, 104)) { "حجم سجل الهدف غير مدعوم: $targetSize" }
+            return ByteArray(targetSize).also { target ->
+                System.arraycopy(source, 0, target, 0, minOf(source.size, targetSize))
+            }
+        }
         require(selectedSatelliteNames.isNotEmpty()) { "اختر قمرًا واحدًا على الأقل" }
         val dstSatNames = (0 until dst.satCount).map { decodeDvbText(destinationBytes,dst.satBase+it*SATELLITE_SIZE+4,20).trim() }
         val srcSatNames = (0 until src.satCount).map { decodeDvbText(donorBytes,src.satBase+it*SATELLITE_SIZE+4,20).trim() }
@@ -355,7 +369,8 @@ object SunplusCodec {
             val off = src.chBase + ci*src.recordSize
             val oldTp = readU16(donorBytes,off+44)
             val newTp = tpMap[oldTp] ?: return@repeat
-            val record = donorBytes.copyOfRange(off,off+src.recordSize)
+            val sourceRecord = donorBytes.copyOfRange(off,off+src.recordSize)
+            val record = convertChannelRecord(sourceRecord, dst.recordSize)
             require(newTp <= 0xFFFF) { "عدد الترددات تجاوز حد الفهرس" }
             record[44] = (newTp and 0xFF).toByte(); record[45] = ((newTp ushr 8) and 0xFF).toByte()
             when (record[1].toInt() and 0xFF) { 1 -> addedTv++; 2 -> addedRadio++ }
