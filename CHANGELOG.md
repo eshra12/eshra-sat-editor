@@ -1,3 +1,9 @@
+## v6.2.40 (Version Code 68)
+- Restored independent RecyclerView scrolling for the channel list.
+- Added an expandable/collapsible editing-tools panel.
+- Removed outer NestedScrollView paging so RecyclerView can recycle rows in a bounded viewport.
+- Kept the existing APK download and Android package-installer flow.
+
 # SAT Studio v6.2.39 — 2027-01-01
 
 - Fixed large-list freeze using incremental 80-channel batches within the single page scroll.

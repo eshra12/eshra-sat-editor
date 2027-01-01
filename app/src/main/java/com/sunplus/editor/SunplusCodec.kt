@@ -173,9 +173,36 @@ object SunplusCodec {
             charsetName = "ISO-8859-1"
         }
         val raw = bytes.copyOfRange(textStart, end)
+
+        // Some receiver databases store UTF-8 channel names without a DVB
+        // selector byte (0x02). Treat only strictly valid, non-ASCII UTF-8 as
+        // UTF-8; otherwise preserve the legacy unmarked ISO-8859-1 behaviour.
+        // This avoids turning names such as "قران كريم" into "Ù‚Ø±..." while
+        // keeping ordinary ASCII and legacy single-byte names unchanged.
+        val effectiveEncoding = if (first != 0x02 && raw.any { (it.toInt() and 0xFF) >= 0x80 }) {
+            val utf8 = decodeStrictUtf8(raw)
+            if (utf8 != null) {
+                return ArabicShaper.normalizeAndFixOrder(utf8) to "UTF-8"
+            }
+            encoding
+        } else {
+            encoding
+        }
+
         val decoded = runCatching { String(raw, Charset.forName(charsetName)) }
             .getOrElse { String(raw, Charsets.ISO_8859_1) }
-        return ArabicShaper.normalizeAndFixOrder(decoded) to encoding
+        return ArabicShaper.normalizeAndFixOrder(decoded) to effectiveEncoding
+    }
+
+    private fun decodeStrictUtf8(raw: ByteArray): String? = try {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(raw))
+            .toString()
+    } catch (_: Exception) {
+        null
+    }
     }
 
     private fun readU16(bytes: ByteArray, offset: Int): Int =

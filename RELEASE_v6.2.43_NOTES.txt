@@ -1,0 +1,6 @@
+ESHRA SAT Editor v6.2.43
+
+- Fixed reading unmarked UTF-8 channel names in Sunplus DB15 files.
+- Strict UTF-8 validation is used before falling back to the existing legacy single-byte decoding.
+- UTF-8 encoding is retained for edited names so save/reopen does not corrupt them.
+- Satellite merge and M3U/M3U8 code were not changed in this release.

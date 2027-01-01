@@ -1,0 +1,9 @@
+SAT Studio v6.2.40 — Version Code 68
+
+- Restored the compact editor layout with an independently scrolling channel list.
+- Added an expandable/collapsible editing-tools panel to free more screen space for channels.
+- Removed outer-page scroll paging; RecyclerView now virtualizes the complete filtered channel dataset in its own viewport.
+- Preserved the existing Android package-installer update flow after APK download.
+- M3U/M3U8 implementation and Supabase files are unchanged.
+
+Build status: source changes prepared; Android build and GitHub Actions success are not yet verified.
