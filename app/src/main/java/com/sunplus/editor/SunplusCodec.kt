@@ -203,7 +203,6 @@ object SunplusCodec {
     } catch (_: Exception) {
         null
     }
-    }
 
     private fun readU16(bytes: ByteArray, offset: Int): Int =
         (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)

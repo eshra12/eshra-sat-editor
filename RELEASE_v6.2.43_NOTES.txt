@@ -4,3 +4,5 @@ ESHRA SAT Editor v6.2.43
 - Strict UTF-8 validation is used before falling back to the existing legacy single-byte decoding.
 - UTF-8 encoding is retained for edited names so save/reopen does not corrupt them.
 - Satellite merge and M3U/M3U8 code were not changed in this release.
+
+- Corrected an extra closing brace in SunplusCodec that placed codec APIs outside the object and caused cascading Kotlin compilation errors.
