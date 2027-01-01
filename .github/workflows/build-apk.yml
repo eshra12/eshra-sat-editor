@@ -17,7 +17,7 @@ jobs:
 
       - name: Verify release version
         run: |
-          grep -q 'versionCode = 64' app/build.gradle.kts
+          grep -q 'versionCode = 65' app/build.gradle.kts
           grep -q 'versionName = "6.2.37"' app/build.gradle.kts
           grep -q 'applicationId = "com.sunplus.editor"' app/build.gradle.kts
 
