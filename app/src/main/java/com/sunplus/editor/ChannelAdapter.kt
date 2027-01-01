@@ -25,7 +25,7 @@ class ChannelAdapter(
     // RecyclerView uses its own viewport recycling; keep the complete filtered
     // dataset available instead of appending pages inside a NestedScrollView.
     private val pageSize: Int = 80
-    private var displayedCount: Int = minOf(pageSize, items.size)
+    private var displayedCount: Int = items.size
 
     // Channel names are shaped for RTL display. Cache the rendered value so
     // rebinding rows while scrolling or changing filters does not reshape text.
@@ -43,7 +43,7 @@ class ChannelAdapter(
     }
 
     fun resetDisplayedWindow() {
-        displayedCount = minOf(pageSize, items.size)
+        displayedCount = items.size
         notifyDataSetChanged()
     }
 

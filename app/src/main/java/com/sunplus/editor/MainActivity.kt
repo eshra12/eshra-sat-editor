@@ -226,30 +226,8 @@ class MainActivity : AppCompatActivity() {
         recyclerChannels.layoutAnimation = null
         recyclerChannels.adapter = adapter
 
-        // Keep one continuous outer page scroll without asking RecyclerView to
-        // measure thousands of channel cards at once. Add the next 80 rows only
-        // when the user approaches the current end of the channel list.
-        val mainScroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.mainScroll)
-        mainScroll.setOnScrollChangeListener { scroll: androidx.core.widget.NestedScrollView, _, scrollY, _, _ ->
-            val content = scroll.getChildAt(0) ?: return@setOnScrollChangeListener
-            val remaining = content.bottom - (scrollY + scroll.height)
-            if (remaining <= dpUi(900) && !addingChannelRows && adapter.hasMoreRows()) {
-                addingChannelRows = true
-                recyclerChannels.post {
-                    try {
-                        adapter.appendDisplayedWindow(80)
-                    } finally {
-                        addingChannelRows = false
-                    }
-                }
-            }
-        }
-
-        // One continuous page scroll on phones: header, editor tools, satellite
-        // selector and the complete channel list move together in the same surface.
-        // RecyclerView expands to its content and delegates vertical gestures to
-        // the outer NestedScrollView instead of creating a second scroll area.
-        recyclerChannels.isNestedScrollingEnabled = false
+        // The channel list owns the remaining screen height and scrolls independently.
+        recyclerChannels.isNestedScrollingEnabled = true
         findViewById<FastScrollerView>(R.id.fastScroller).visibility = View.GONE
 
         // Keep startup rendering static and lightweight on low-memory devices.
@@ -257,7 +235,7 @@ class MainActivity : AppCompatActivity() {
         btnOpen.setOnClickListener { openFileLauncher.launch(arrayOf("*/*")) }
         findViewById<View>(R.id.btnOpenIcon).setOnClickListener { openFileLauncher.launch(arrayOf("*/*")) }
         findViewById<View>(R.id.btnSaveIcon).setOnClickListener { showPreSaveDialog() }
-                findViewById<View>(R.id.btnSettingsIcon).setOnClickListener { showToolsHub() }
+                findViewById<View>(R.id.btnSettingsIcon).setOnClickListener { toggleToolsPanel() }
         findViewById<View>(R.id.btnUndoIcon).setOnClickListener { undoLastEdit() }
         if (savedInstanceState == null && intent.getBooleanExtra("pick_file_on_start", false)) {
             btnOpen.post { openFileLauncher.launch(arrayOf("*/*")) }
@@ -296,7 +274,7 @@ class MainActivity : AppCompatActivity() {
 
         btnSave.setOnClickListener { showPreSaveDialog() }
         btnAutoSort.setOnClickListener { showAutoSortDialog() }
-        btnToolsHub.setOnClickListener { showToolsHub() }
+        btnToolsHub.setOnClickListener { toggleToolsPanel() }
         buildToolsGrid()
 
         val kindButtons = listOf(
@@ -1397,7 +1375,23 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "تم التراجع خطوة واحدة", Toast.LENGTH_SHORT).show()
     }
 
-    // Channel rows are part of the single outer scroll; no independent paging/scroll container.
+    // RecyclerView virtualizes rows inside its own independent viewport.
+
+    private fun toggleToolsPanel() {
+        val panel = findViewById<View>(R.id.toolsPanel)
+        val button = findViewById<View>(R.id.btnToolsHub)
+        val opening = panel.visibility != View.VISIBLE
+        if (opening) {
+            panel.visibility = View.VISIBLE
+            panel.alpha = 0f
+            panel.translationY = -dpUi(8).toFloat()
+            panel.animate().alpha(1f).translationY(0f).setDuration(180).start()
+        } else {
+            panel.animate().alpha(0f).translationY(-dpUi(8).toFloat()).setDuration(140)
+                .withEndAction { panel.visibility = View.GONE; panel.alpha = 1f; panel.translationY = 0f }.start()
+        }
+        if (button is TextView) button.text = if (opening) "✕ إغلاق الأدوات" else "☰ أدوات التحرير"
+    }
 
     private fun rebuildChannelPositions() {
         globalOrder.clear()
@@ -1412,7 +1406,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFilters() {
-        // Keep the outer NestedScrollView as the sole scrolling surface. Filtering
+        // Filter the full channel dataset off the UI thread. Filtering
         // is done off the UI thread so TV/Radio and satellite changes stay snappy.
         // Snapshot inputs on the UI thread; discard obsolete filter requests.
         val generation = filterGeneration.incrementAndGet()
