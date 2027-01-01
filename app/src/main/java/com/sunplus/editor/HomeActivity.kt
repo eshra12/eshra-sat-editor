@@ -44,7 +44,7 @@ class HomeActivity : AppCompatActivity() {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val emblem = TextView(this).apply { text = "✦"; textSize = 27f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); background = gradient(intArrayOf(accent, Color.rgb(0, 92, 178)), 20); layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)) }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        brand.addView(txt("ESHRA SAT", 22f, ink, true)); brand.addView(txt("SATELLITE CHANNEL STUDIO", 10f, muted, true))
+        brand.addView(txt("SAT Studio", 22f, ink, true)); brand.addView(txt("SATELLITE CHANNEL STUDIO", 10f, muted, true))
         val profilePrefs = getSharedPreferences("user_profile", MODE_PRIVATE)
         val savedUserName = profilePrefs.getString("name", "").orEmpty()
         if (savedUserName.isNotBlank()) brand.addView(txt("مرحبًا، $savedUserName", 12f, accent, true))
@@ -111,7 +111,7 @@ class HomeActivity : AppCompatActivity() {
                 if (available) {
                     val mandatory = update.optBoolean("mandatory", updateData.optBoolean("mandatory", false))
                     val version = updateData.optString("latest_version", update.optString("latest_version", ""))
-                    val title = updateData.optString("title", "تحديث جديد لـ ESHRA SAT")
+                    val title = updateData.optString("title", "تحديث جديد لـ SAT Studio")
                     val description = updateData.optString("description", "يتوفر إصدار أحدث من التطبيق.")
                     val url = updateData.optString("download_url", update.optString("download_url", ""))
                     runOnUiThread {

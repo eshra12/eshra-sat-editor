@@ -77,7 +77,7 @@ class MessagesUpdatesActivity : AppCompatActivity() {
 
     private fun load() {
         if (!::status.isInitialized) return
-        status.text = "◌  جاري الاتصال بخادم ESHRA SAT…"
+        status.text = "◌  جاري الاتصال بخادم SAT Studio…"
         reload.isEnabled = false
         reload.alpha = .6f
         worker.execute {

@@ -1,37 +1,58 @@
-# ESHRA SAT v6.2.11 — Glass Dialogs & Group Bars
+# SAT Studio 6.2.36 | محرر القنوات الفضائية
 
-Release changes: v6.2.11 (versionCode 43), based on v6.2.10 Modern Glass Edit Dialog.
+[العربية](#العربية) · [English](#english)
 
-- Applied a shared Material dialog overlay with rounded 24dp dialog surfaces and modern cyan actions, so common selection, confirmation, input, and informational dialogs inherit a consistent glass-inspired look.
-- Refined the Sunplus multi-channel selection bottom bar with a cool glass gradient, outlined surface, and coordinated gradient action buttons.
-- Refined the M3U group-move bar with a matching glass gradient and border in both light and dark palettes.
-- Preserved channel operations and existing editor logic; no feature removals intended.
+## العربية
 
-Verification: ZIP integrity and resource XML parsing are checked. Full Android Gradle compilation has not been confirmed; verify the GitHub Actions build before installing.
+**SAT Studio** تطبيق أندرويد لتحرير ملفات قنوات أجهزة الاستقبال، مع دعم ملفات Sunplus وملفات قوائم التشغيل M3U/M3U8.
 
+### الإصدار 6.2.36
+- تحديث رقم الإصدار إلى `6.2.36` ورقم البناء إلى `64`.
+- اعتماد الاسم الظاهر المؤقت **SAT Studio** مع الحفاظ على معرّف الحزمة `com.sunplus.editor`.
+- الحفاظ على محرري M3U وM3U8 كما هما دون تعديل في هذا الإصدار.
+- الإبقاء على نظام فحص التحديثات والرسائل الموجود؛ يعرض التطبيق تحديثًا عندما يرجع الخادم رقم بناء أحدث ورابط APK صالحًا.
+- تجهيز بناء Release موقّع من المصدر مباشرة عبر GitHub Actions.
 
-## نقل الأقمار بين ملفات DB15
+### التحديثات داخل التطبيق
+يفحص التطبيق خدمة التحديثات الحالية عند فتح الشاشة الرئيسية، ويقارن `version_code` المثبت بالقيمة المنشورة على الخادم. عند توفر إصدار أحدث يعرض تفاصيله وخيار تنزيل APK، ثم يفتح مثبت أندرويد. يتطلب التثبيت موافقة المستخدم وإذن تثبيت التطبيقات من هذا المصدر عند الحاجة.
 
-أضيفت أداة «نقل أقمار من ملف آخر» داخل مركز الأدوات. تختار ملف المصدر ثم الأقمار المراد دمجها، وتعرض معاينة بعدد القنوات. الدمج يعيد بناء جداول الأقمار والترددات والقنوات مع تحديث فهارس الربط، ويجري داخل الملف المفتوح بالذاكرة؛ استخدم زر الحفظ لتصدير BIN الناتج. اختلاف حجم سجل القنوات بين الملفين يؤدي إلى رفض الدمج حفاظًا على الملف.
+لن يظهر الإصدار للمستخدمين بمجرد بناء APK فقط: يجب نشر بيانات الإصدار على خدمة التحديثات الحالية، بما فيها `version_code=64` و`latest_version=6.2.36` و`download_url` الصحيح ورابط ملف APK المنشور. لا تغيّر إعدادات الخادم أو الرسائل من هذا المستودع تلقائيًا.
 
+### البناء والتوقيع
 
-## v6.2.18 UI and selection update
-- Redesigned first-run profile dialog and welcome confirmation.
-- Bulk tools now apply to selected channels, or all editable channels when none are selected; sorting preserves unselected channel positions.
-- Increased tool label size and refreshed satellite spinner rows.
-- Channel rows use tap/check controls; no long-press listener is registered in the channel adapter.
+يبني GitHub Actions مباشرة من ملفات المستودع باستخدام Gradle 8.9 وJDK 17. يتطلب بناء Release الأسرار التالية في إعدادات المستودع (Settings → Secrets and variables → Actions):
 
+- `RELEASE_KEYSTORE_BASE64`
+- `RELEASE_STORE_PASSWORD`
+- `RELEASE_KEY_ALIAS`
+- `RELEASE_KEY_PASSWORD`
 
-## v6.2.33 Public mode correction
-- Public message retrieval no longer checks Supabase account auth, device subscriptions, or trial status.
-- Broadcast and device-targeted messages remain available; subscriber/trial audience messages are excluded from public mode.
-- App version bumped to 6.2.33 (versionCode 61).
-- Update UI still compares latest versionCode to installed versionCode before rendering an update.
-- This package includes legacy admin API routes/schema for backward compatibility; the public Android app does not invoke registration/subscription APIs.
+يجب أن تكون هذه القيم من **نفس ملف keystore وشهادة التوقيع المستخدمة في النسخة المثبتة** حتى يقبل أندرويد التحديث فوقها. لا ترفع ملف keystore إلى Git ولا ترسل كلمات المرور أو محتوى المفتاح في المحادثة. إذا لم يعد المفتاح القديم متاحًا، لا يمكن استنتاج المفتاح الخاص من APK؛ وقد يتطلب الانتقال إلى مفتاح جديد إزالة النسخة القديمة، لذلك لا تفعل ذلك قبل وضع خطة لحفظ بيانات التطبيق.
 
-## v6.2.34 — Readable dialogs and in-place update installer
-- Reworked the home update/message popup with a dark navy surface and high-contrast RTL title/body text so the content is readable.
-- Update APK downloads now use the app-private external files directory and automatically open Android's package installer after DownloadManager reports success. The user still confirms the Android installation; the app is updated in place and its app data is retained when the APK signature matches.
-- A pending completed download is checked again when HomeActivity resumes, covering a process restart during the download.
-- Bumped versionName to 6.2.34 and versionCode to 62.
-- Important: in-place installation requires every release APK to use the exact same signing certificate as the installed APK. The current workflow builds a debug APK; verify signing continuity before distributing updates to existing installs.
+### المتطلبات
+- Android 7.0 (API 24) أو أحدث.
+- JDK 17 للبناء.
+- Gradle 8.9.
+
+## English
+
+SAT Studio is an Android satellite-channel editor with Sunplus receiver-file and M3U/M3U8 playlist support.
+
+### Version 6.2.36
+- Bumped `versionName` to `6.2.36` and `versionCode` to `64`.
+- Temporarily renamed the visible app label to **SAT Studio** while preserving package ID `com.sunplus.editor`.
+- Kept the M3U and M3U8 editors unchanged in this release.
+- Retained the existing update/message service integration. The app offers an update when the server reports a newer version code and a valid APK URL.
+- Configured direct-source signed Release builds through GitHub Actions.
+
+### In-app updates
+The app checks the existing update service from the home screen, compares the published `version_code` with the installed one, downloads the APK, and opens Android's package installer. Android still requires user confirmation and, when applicable, permission to install unknown apps.
+
+Building an APK does not publish update metadata. Publish `version_code=64`, `latest_version=6.2.36`, and the correct `download_url` to the existing update backend after the APK is built and verified.
+
+### Signing
+GitHub Actions requires `RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and `RELEASE_KEY_PASSWORD` repository Actions secrets. For in-place updates, every APK must use the exact signing certificate of the installed app. Never commit the keystore or expose its passwords. If the original private key is lost, it cannot be recovered from an APK.
+
+### Build requirements
+- Android 7.0 (API 24) or newer.
+- JDK 17 and Gradle 8.9.

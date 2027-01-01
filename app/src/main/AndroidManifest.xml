@@ -8,7 +8,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="ESHRA SAT – محرر القنوات"
+        android:label="SAT Studio – محرر القنوات"
         android:supportsRtl="true"
         android:theme="@style/Theme.SunplusEditor">
         <activity android:name=".MessagesUpdatesActivity" android:exported="false" />

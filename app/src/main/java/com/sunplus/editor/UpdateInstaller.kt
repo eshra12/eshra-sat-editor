@@ -27,13 +27,13 @@ object UpdateInstaller {
             require(uri.scheme == "https" || uri.scheme == "http") { "رابط التحميل غير صالح" }
             val app = context.applicationContext
             val request = DownloadManager.Request(uri)
-                .setTitle("ESHRA SAT PRO — تحديث $version")
+                .setTitle("SAT Studio — تحديث $version")
                 .setDescription("جارٍ تنزيل التحديث. سيتم فتح شاشة تثبيته تلقائيًا بعد اكتمال التنزيل.")
                 .setMimeType("application/vnd.android.package-archive")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
-                .setDestinationInExternalFilesDir(app, null, "ESHRA_SAT_PRO_update.apk")
+                .setDestinationInExternalFilesDir(app, null, "SAT_Studio_update.apk")
             val manager = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val id = manager.enqueue(request)
             app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

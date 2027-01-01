@@ -1,4 +1,4 @@
-name: ESHRA SAT PRO v6.2.35 Direct Source Build
+name: SAT Studio 6.2.36 — Signed Release Build
 
 on:
   push:
@@ -11,18 +11,36 @@ on:
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Verify source version
+      - name: Verify release version
         run: |
-          grep -q 'versionCode = 63' app/build.gradle.kts
-          grep -q 'versionName = "6.2.35"' app/build.gradle.kts
+          grep -q 'versionCode = 64' app/build.gradle.kts
+          grep -q 'versionName = "6.2.36"' app/build.gradle.kts
+          grep -q 'applicationId = "com.sunplus.editor"' app/build.gradle.kts
+
+      - name: Validate signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "Missing RELEASE_KEYSTORE_BASE64"; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "Missing RELEASE_STORE_PASSWORD"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing RELEASE_KEY_ALIAS"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Missing RELEASE_KEY_PASSWORD"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/satstudio-signing"
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/satstudio-signing/release.jks"
+          test -s "$RUNNER_TEMP/satstudio-signing/release.jks"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -30,22 +48,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build APK from repository source
-        run: gradle assembleDebug --no-daemon
+      - name: Build signed release APK from repository source
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/satstudio-signing/release.jks
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
 
-      - name: Verify APK
+      - name: Verify APK and signing certificate
         run: |
-          test -f app/build/outputs/apk/debug/app-debug.apk
-          echo "APK built from direct repository source"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$APK"
+          sha256sum "$APK"
 
-      - name: Upload APK
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: ESHRA-SAT-PRO-v6.2.35-direct-source
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: SAT-Studio-v6.2.36-signed-release
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

@@ -85,7 +85,7 @@ object GlobalAppLock {
                     setBackgroundColor(Color.rgb(7, 12, 24))
                 }
                 val mark = TextView(activity).apply {
-                    text = "✦  ESHRA SAT PRO  ✦"
+                    text = "✦  SAT Studio  ✦"
                     textSize = 17f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(Color.rgb(76, 211, 235))
