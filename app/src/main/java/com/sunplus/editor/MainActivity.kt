@@ -32,6 +32,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.util.Collections
 import java.text.Collator
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
@@ -536,7 +538,7 @@ class MainActivity : AppCompatActivity() {
         val statusText = "✓ صيغة DB15 سليمة\n✓ الحجم الأصلي محفوظ\n✓ إعادة فتح الملف برمجيًا نجحت\n✓ عدد السجلات مطابق: ${report.total}\n✓ تلفزيون: ${report.tv} | راديو: ${report.radio}$unknownNote\n\nالحالة: اجتاز فحوص السلامة البنيوية. لا يمكن ضمان التوافق النهائي مع كل موديلات Sunplus إلا بتجربته على الرسيفر نفسه."
 
         val nameInput = EditText(this).apply {
-            setText("sunplus_edited.bin")
+            setText("Sunplus_edited_" + SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date()) + ".bin")
             hint = "اسم الملف"
             setSingleLine(true)
             selectAll()
@@ -560,7 +562,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("حفظ الملف") { _, _ ->
                 var fileName = nameInput.text.toString().trim()
                     .replace(Regex("[\\/:*?\"<>|]"), "_")
-                if (fileName.isBlank()) fileName = "sunplus_edited.bin"
+                if (fileName.isBlank()) fileName = "Sunplus_edited_" + SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date()) + ".bin"
                 if (!fileName.contains('.')) fileName += ".bin"
                 pendingExportBytes = updated
                 saveFileLauncher.launch(fileName)

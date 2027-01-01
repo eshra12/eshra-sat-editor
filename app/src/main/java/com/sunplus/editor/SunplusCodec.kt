@@ -81,7 +81,7 @@ object SunplusCodec {
         val channelBytes = bytes.size - channelBase
         require(channelBytes % totalChannels == 0) { "حجم سجلات القنوات لا يتوافق مع أعداد الترويسة" }
         val channelRecordSize = channelBytes / totalChannels
-        require(channelRecordSize in setOf(92, 96, 100)) { "حجم سجل القناة غير مدعوم: $channelRecordSize بايت" }
+        require(channelRecordSize in setOf(92, 96, 100, 104)) { "حجم سجل القناة غير مدعوم: $channelRecordSize بايت" }
 
         val satellites = ArrayList<SatelliteRecord>(satelliteCount)
         repeat(satelliteCount) { index ->
@@ -245,7 +245,7 @@ object SunplusCodec {
         val channelBase = HEADER_SIZE.toLong() + satelliteCount.toLong() * SATELLITE_SIZE + transponderCount.toLong() * TRANSPONDER_SIZE
         require(channelBase <= sourceBytes.size) { "موضع جدول القنوات خارج الملف" }
         val recordSize = (sourceBytes.size - channelBase.toInt()) / channels.size
-        require(recordSize in setOf(92, 96, 100) && channelBase.toInt() + recordSize * channels.size == sourceBytes.size) {
+        require(recordSize in setOf(92, 96, 100, 104) && channelBase.toInt() + recordSize * channels.size == sourceBytes.size) {
             "تعذر تحديد حجم سجل القناة بأمان"
         }
 
@@ -307,10 +307,11 @@ object SunplusCodec {
             require(chBaseLong <= bytes.size) { "جداول الملف تتجاوز حجمه" }
             val total = tv + radio; val rem = bytes.size - chBaseLong.toInt()
             require(rem % total == 0) { "تعذر حساب سجل القناة" }
-            val rs = rem / total; require(rs in setOf(92, 96, 100)) { "سجل قناة غير مدعوم: $rs" }
+            val rs = rem / total; require(rs in setOf(92, 96, 100, 104)) { "سجل قناة غير مدعوم: $rs" }
             return Layout(sat,tp,tv,radio,satBase,tpBaseLong.toInt(),chBaseLong.toInt(),rs)
         }
         val dst = layout(destinationBytes); val src = layout(donorBytes)
+        require(dst.recordSize == src.recordSize) { "لا يمكن دمج ملفين يختلف حجم سجل القناة فيهما (${dst.recordSize} و${src.recordSize} بايت). احفظ كل ملف منفصلًا لتجنب إتلاف البيانات." }
         require(selectedSatelliteNames.isNotEmpty()) { "اختر قمرًا واحدًا على الأقل" }
         val dstSatNames = (0 until dst.satCount).map { decodeDvbText(destinationBytes,dst.satBase+it*SATELLITE_SIZE+4,20).trim() }
         val srcSatNames = (0 until src.satCount).map { decodeDvbText(donorBytes,src.satBase+it*SATELLITE_SIZE+4,20).trim() }
