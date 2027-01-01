@@ -5,7 +5,7 @@
 - Preserved application ID `com.sunplus.editor`.
 - Kept M3U/M3U8 editor source unchanged.
 - Retained existing in-app update checks and installer flow.
-- Added a direct-source GitHub Actions signed Release workflow.
+- Added a direct-source GitHub Actions manual Debug APK workflow.
 - Added Arabic and English project documentation.
 
 ## 6.2.35 (versionCode 63)
