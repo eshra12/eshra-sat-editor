@@ -8,8 +8,8 @@
 [العربية](#العربية) · [English](#english) · [الإصدارات](https://github.com/eshra12/eshra-sat-editor/releases) · [الإبلاغ عن مشكلة](https://github.com/eshra12/eshra-sat-editor/issues)
 
 ![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)
-![Version](https://img.shields.io/badge/version-6.2.36-3157A5)
-![Version Code](https://img.shields.io/badge/versionCode-64-64748B)
+![Version](https://img.shields.io/badge/version-6.2.37-3157A5)
+![Version Code](https://img.shields.io/badge/versionCode-65-64748B)
 ![Package](https://img.shields.io/badge/package-com.sunplus.editor-64748B)
 ![Build](https://img.shields.io/badge/build-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)
 
@@ -51,7 +51,7 @@
 | العنصر | القيمة |
 |---|---|
 | اسم التطبيق | SAT Studio – محرر القنوات |
-| الإصدار | `6.2.36` |
+| الإصدار | `6.2.37` |
 | رقم البناء | `64` |
 | معرّف الحزمة | `com.sunplus.editor` |
 | أقل إصدار Android | Android 7.0 (API 24) |
@@ -132,7 +132,7 @@ The playlist editor is separate from the Sunplus database engine and does not mo
 | Field | Value |
 |---|---|
 | App name | SAT Studio – محرر القنوات |
-| Version | `6.2.36` |
+| Version | `6.2.37` |
 | Version code | `64` |
 | Application ID | `com.sunplus.editor` |
 | Minimum Android | Android 7.0 (API 24) |

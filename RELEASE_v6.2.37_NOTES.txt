@@ -1,0 +1,9 @@
+SAT Studio v6.2.37 (versionCode 65)
+
+- Reworked channel cards for narrow mobile screens.
+- Arabic channel names now have a dedicated full-width display area above the action buttons.
+- Improved RTL alignment and adaptive text sizing.
+- Compact editing-tool buttons on phones while keeping all tools accessible.
+- Existing DB15/DB15S and M3U/M3U8 processing code was not changed.
+
+Build verification: source changes are prepared; a successful GitHub Actions run is required to confirm APK compilation.

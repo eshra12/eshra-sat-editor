@@ -39,9 +39,6 @@ class M3uEditorActivity : AppCompatActivity() {
     private val saveFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/x-mpegURL")) { uri -> uri?.let { writePlaylist(it) } }
     private val blue get() = if (dark) Color.rgb(74, 216, 232) else Color.rgb(8, 126, 155)
     private val accentGold = Color.rgb(214, 164, 58)
-    // Render large playlists in small batches to keep the UI responsive.
-    private var displayedLimit = 100
-    private val renderBatchSize = 100
     private var dark = false
     private var ink = Color.rgb(38, 35, 55)
     private var pageColor = Color.rgb(235, 246, 252)
@@ -88,10 +85,7 @@ class M3uEditorActivity : AppCompatActivity() {
             editActions.addView(button("＋ إضافة قناة", blue, Color.WHITE).apply { setOnClickListener { addChannel() } }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6); topMargin=dp(8) })
             editActions.addView(button("نقل جماعي", softBlue, if (dark) ink else blue).apply { setOnClickListener { bulkMove() } }, LinearLayout.LayoutParams(0,-2,1f).apply { topMargin=dp(8) })
             root.addView(editActions)
-            search = EditText(this).apply { hint="ابحث عن قناة..."; setSingleLine(true); textSize=14f; setPadding(dp(12),dp(8),dp(12),dp(8)); background=rounded(cardColor,14); setTextColor(ink); setHintTextColor(muted); addTextChangedListener(SimpleWatcher {
-                displayedLimit = renderBatchSize
-                render()
-            }) }
+            search = EditText(this).apply { hint="ابحث عن قناة..."; setSingleLine(true); textSize=14f; setPadding(dp(12),dp(8),dp(12),dp(8)); background=rounded(cardColor,14); setTextColor(ink); setHintTextColor(muted); addTextChangedListener(SimpleWatcher { render() }) }
             root.addView(search, LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10); bottomMargin=dp(8) })
             count = text("القنوات: 0", 14f, blue, true).apply { gravity=Gravity.END; setPadding(0,0,0,dp(8)) }; root.addView(count)
             val scroll = ScrollView(this).apply { isFillViewport=false }
@@ -164,150 +158,35 @@ class M3uEditorActivity : AppCompatActivity() {
     }
     private fun render() {
         if (!::list.isInitialized) return
-
-        list.removeAllViews()
-
-        val q = if (::search.isInitialized) search.text.toString().trim() else ""
-        val filtered = channels.withIndex().filter {
-            it.value.name.contains(q, true) ||
-                it.value.url.contains(q, true) ||
-                it.value.extinf.contains(q, true)
-        }
-
-        val visible = filtered.take(displayedLimit)
-
-        if (::count.isInitialized) {
-            count.text = "القنوات: ${channels.size}  •  نتائج البحث: ${filtered.size}  •  المعروض: ${visible.size}"
-        }
-
-        visible.forEach { (index, c) ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = rounded(cardColor, 18)
-                elevation = dp(3).toFloat()
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+        list.removeAllViews(); val q=if(::search.isInitialized) search.text.toString().trim() else ""
+        val filtered=channels.withIndex().filter { it.value.name.contains(q,true) || it.value.url.contains(q,true) }
+        if(::count.isInitialized) count.text="القنوات: ${channels.size}  •  المعروض: ${filtered.size}"
+        filtered.forEach { (index,c) ->
+            val card=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                background=rounded(cardColor,18)
+                elevation=dp(3).toFloat()
+                setPadding(dp(12),dp(10),dp(12),dp(10))
             }
-
-            val titleRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            val titleRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+            val check=CheckBox(this).apply {
+                buttonTintList=android.content.res.ColorStateList.valueOf(if (dark) accentGold else blue)
+                isChecked=selectedChannels.contains(c)
+                setOnCheckedChangeListener { _, checked -> if(checked) selectedChannels.add(c) else selectedChannels.remove(c); updateGroupMoveBar() }
             }
-
-            val check = CheckBox(this).apply {
-                buttonTintList = android.content.res.ColorStateList.valueOf(
-                    if (dark) accentGold else blue
-                )
-                isChecked = selectedChannels.contains(c)
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) selectedChannels.add(c)
-                    else selectedChannels.remove(c)
-                    updateGroupMoveBar()
-                }
-            }
-
-            titleRow.addView(check, LinearLayout.LayoutParams(dp(42), -2))
-            titleRow.addView(
-                text("${index + 1}. ${c.name}", 16f, ink, true),
-                LinearLayout.LayoutParams(0, -2, 1f)
-            )
+            titleRow.addView(check, LinearLayout.LayoutParams(dp(42),-2))
+            titleRow.addView(text("${index+1}. ${c.name}",16f,ink,true),LinearLayout.LayoutParams(0,-2,1f))
             card.addView(titleRow)
-
-            card.addView(
-                text(c.url, 11f, muted, false).apply {
-                    maxLines = 2
-                    setPadding(0, dp(4), 0, dp(8))
-                }
-            )
-
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-
-            row.addView(
-                button("تعديل الاسم", blue, Color.WHITE).apply {
-                    setOnClickListener { editName(index) }
-                },
-                LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    marginEnd = dp(4)
-                }
-            )
-
-            row.addView(
-                button("↑", softBlue, blue).apply {
-                    setOnClickListener {
-                        if (index > 0) {
-                            val item = channels.removeAt(index)
-                            channels.add(index - 1, item)
-                            render()
-                        }
-                    }
-                },
-                LinearLayout.LayoutParams(0, -2, 0.45f).apply {
-                    marginEnd = dp(4)
-                }
-            )
-
-            row.addView(
-                button("↓", softBlue, blue).apply {
-                    setOnClickListener {
-                        if (index < channels.lastIndex) {
-                            val item = channels.removeAt(index)
-                            channels.add(index + 1, item)
-                            render()
-                        }
-                    }
-                },
-                LinearLayout.LayoutParams(0, -2, 0.45f).apply {
-                    marginEnd = dp(4)
-                }
-            )
-
-            row.addView(
-                button("حذف", Color.rgb(255, 235, 235), Color.RED).apply {
-                    setOnClickListener {
-                        selectedChannels.remove(channels[index])
-                        channels.removeAt(index)
-                        render()
-                        updateGroupMoveBar()
-                    }
-                },
-                LinearLayout.LayoutParams(0, -2, 0.7f)
-            )
-
-            card.addView(row)
-            list.addView(
-                card,
-                LinearLayout.LayoutParams(-1, -2).apply {
-                    bottomMargin = dp(8)
-                }
-            )
+            card.addView(text(c.url,11f,muted,false).apply { maxLines=2; setPadding(dp(0),dp(4),0,dp(8)) })
+            val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+            row.addView(button("تعديل الاسم",blue,Color.WHITE).apply { setOnClickListener { editName(index) } },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(4) })
+            row.addView(button("↑",softBlue,blue).apply { setOnClickListener { if(index>0){ val item=channels.removeAt(index); channels.add(index-1,item); render() } } },LinearLayout.LayoutParams(0,-2,0.45f).apply { marginEnd=dp(4) })
+            row.addView(button("↓",softBlue,blue).apply { setOnClickListener { if(index<channels.lastIndex){ val item=channels.removeAt(index); channels.add(index+1,item); render() } } },LinearLayout.LayoutParams(0,-2,0.45f).apply { marginEnd=dp(4) })
+            row.addView(button("حذف",Color.rgb(255,235,235),Color.RED).apply { setOnClickListener { selectedChannels.remove(channels[index]); channels.removeAt(index); render(); updateGroupMoveBar() } },LinearLayout.LayoutParams(0,-2,0.7f))
+            card.addView(row); list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         }
-
-        if (visible.size < filtered.size) {
-            val remaining = filtered.size - visible.size
-            val loadMore = button(
-                "عرض 100 قناة إضافية  •  متبقي $remaining",
-                blue,
-                Color.WHITE
-            ).apply {
-                setOnClickListener {
-                    displayedLimit += renderBatchSize
-                    render()
-                }
-            }
-
-            list.addView(
-                loadMore,
-                LinearLayout.LayoutParams(-1, -2).apply {
-                    topMargin = dp(8)
-                    bottomMargin = dp(16)
-                }
-            )
-        }
-
         updateGroupMoveBar()
     }
-
     private fun updateGroupMoveBar() { if(::groupMoveBar.isInitialized) groupMoveBar.visibility=if(selectedChannels.isEmpty()) View.GONE else View.VISIBLE }
     private fun moveSelectedToNumber() {
         val chosen=channels.filter { selectedChannels.contains(it) }

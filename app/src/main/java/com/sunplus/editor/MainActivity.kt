@@ -639,6 +639,7 @@ class MainActivity : AppCompatActivity() {
         // Compact three-column glass tool palette: all editing actions stay visible
         // while using substantially less vertical space than the former tall hub.
         grid.removeAllViews()
+        val phoneCompact = resources.configuration.screenWidthDp <= 420
         grid.columnCount = 3
         val tools = listOf(
             Triple("تنظيف الأسماء", "✦", 0),
@@ -660,11 +661,11 @@ class MainActivity : AppCompatActivity() {
         tools.forEach { (title, symbol, action) ->
             val chip = TextView(this).apply {
                 text = "$symbol  $title"
-                textSize = 12f
+                textSize = if (phoneCompact) 10.5f else 12f
                 maxLines = 1
                 gravity = android.view.Gravity.CENTER
                 setTextColor(getColor(R.color.text_primary))
-                setPadding(dpUi(5), 0, dpUi(5), 0)
+                setPadding(dpUi(if (phoneCompact) 3 else 5), 0, dpUi(if (phoneCompact) 3 else 5), 0)
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(getColor(R.color.surface_card_alt))
                     cornerRadius = dpUi(9).toFloat()
@@ -698,9 +699,9 @@ class MainActivity : AppCompatActivity() {
             }
             grid.addView(chip, android.widget.GridLayout.LayoutParams().apply {
                 width = 0
-                height = dpUi(34)
+                height = dpUi(if (phoneCompact) 30 else 34)
                 columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
-                setMargins(dpUi(2), dpUi(2), dpUi(2), dpUi(2))
+                setMargins(dpUi(1), dpUi(1), dpUi(1), dpUi(1))
             })
         }
     }

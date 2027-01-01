@@ -72,32 +72,21 @@ class ChannelAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChannelVH {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_channel, parent, false)
-        // Compact only the channel card geometry on phones. Do not hide the controls:
-        // channel names get more usable width and the row becomes less tall.
-        if (parent.resources.configuration.screenWidthDp <= 420) {
-            val card = v as? com.google.android.material.card.MaterialCardView
-            card?.let {
-                it.radius = dp(parent, 14).toFloat()
-                it.cardElevation = dp(parent, 2).toFloat()
-            }
-            val row = card?.getChildAt(0) as? LinearLayout
-            row?.setPadding(dp(parent, 7), dp(parent, 7), dp(parent, 7), dp(parent, 7))
-            val select = v.findViewById<CheckBox>(R.id.checkSelectChannel)
-            select?.let { setSize(it, dp(parent, 27), dp(parent, 32)); it.setPadding(0, 0, 0, 0) }
-            compactButton(v, R.id.btnMoveUp, dp(parent, 28), 14f, 2)
-            compactButton(v, R.id.btnMoveDown, dp(parent, 28), 14f, 2)
-            compactButton(v, R.id.btnMoveTo, dp(parent, 34), 11f, 3)
-            compactButton(v, R.id.btnEdit, dp(parent, 34), 14f, 4)
-            v.findViewById<TextView>(R.id.tvName)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            v.findViewById<TextView>(R.id.tvOffset)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-            v.findViewById<TextView>(R.id.tvSatelliteIndex)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-            v.findViewById<TextView>(R.id.tvGlobalIndex)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-        } else if (parent.resources.configuration.screenWidthDp <= 600) {
-            val card = v as? com.google.android.material.card.MaterialCardView
-            val row = card?.getChildAt(0) as? LinearLayout
-            row?.setPadding(dp(parent, 10), dp(parent, 9), dp(parent, 10), dp(parent, 9))
-            v.findViewById<TextView>(R.id.tvName)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            v.findViewById<TextView>(R.id.tvOffset)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        // The channel row is now a two-level responsive card: the name receives
+        // the full width above a dedicated action strip, so Arabic names are not
+        // squeezed between controls on narrow phones. Keep tablet typography calm.
+        val widthDp = parent.resources.configuration.screenWidthDp
+        val name = v.findViewById<TextView>(R.id.tvName)
+        val details = v.findViewById<TextView>(R.id.tvOffset)
+        if (widthDp <= 360) {
+            name?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            details?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+        } else if (widthDp <= 420) {
+            name?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            details?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+        } else {
+            name?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            details?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         }
         return ChannelVH(v)
     }
@@ -132,8 +121,10 @@ class ChannelAdapter(
         }
         holder.tvName.text = displayName(item.name)
         holder.tvName.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        holder.tvName.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        holder.tvName.textAlignment = View.TEXT_ALIGNMENT_VIEW_END
         holder.tvOffset.text = "${item.satellite} • ${item.channelType} • 0x${item.offset.toString(16).uppercase()} • ${item.slotSize}B • ${item.encodingType}"
+        holder.tvOffset.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        holder.tvOffset.textAlignment = View.TEXT_ALIGNMENT_VIEW_END
 
         holder.itemView.animate().cancel()
         holder.itemView.alpha = 1f

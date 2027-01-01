@@ -10,5 +10,3 @@ signing.properties
 release.b64
 *.apk
 *.aab
-*.zip
-*.ZIP
