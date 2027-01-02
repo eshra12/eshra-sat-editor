@@ -3,6 +3,7 @@ package com.sunplus.editor
 import android.app.AlertDialog
 import android.net.Uri
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import java.net.HttpURLConnection
 import java.net.URL
@@ -308,6 +309,19 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { applyFilters() }
             override fun afterTextChanged(s: Editable?) {}
         })
+
+        // Files selected from an Android file manager arrive through the router.
+        if (savedInstanceState == null && intent.action == Intent.ACTION_VIEW) {
+            intent.data?.let { uri -> window.decorView.post { loadFile(uri) } }
+        }
+    }
+
+    override fun onNewIntent(newIntent: Intent) {
+        super.onNewIntent(newIntent)
+        setIntent(newIntent)
+        if (newIntent.action == Intent.ACTION_VIEW) {
+            newIntent.data?.let { uri -> window.decorView.post { loadFile(uri) } }
+        }
     }
 
     private fun updateThemeButton(theme: String) {

@@ -1,4 +1,4 @@
-name: ESHRA SAT v6.2.43 Build
+name: ESHRA SAT v6.2.44 Build
 
 on:
   push:
@@ -11,7 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -19,8 +18,9 @@ jobs:
       - name: Verify release identity
         shell: bash
         run: |
-          grep -q 'versionCode = 71' app/build.gradle.kts
-          grep -q 'versionName = "6.2.43"' app/build.gradle.kts
+          set -euo pipefail
+          grep -q 'versionCode = 72' app/build.gradle.kts
+          grep -q 'versionName = "6.2.44"' app/build.gradle.kts
           grep -q 'applicationId = "com.sunplus.editor"' app/build.gradle.kts
 
       - name: Set up JDK 17
@@ -52,6 +52,7 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: |
+          set -euo pipefail
           test -n "$RELEASE_STORE_PASSWORD"
           test -n "$RELEASE_KEY_PASSWORD"
           test -n "$RELEASE_KEY_ALIAS"
@@ -81,13 +82,13 @@ jobs:
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: ESHRA-SAT-v6.2.43-debug
+          name: ESHRA-SAT-v6.2.44-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: ESHRA-SAT-v6.2.43-release-new-signing-key
+          name: ESHRA-SAT-v6.2.44-release-new-signing-key
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
