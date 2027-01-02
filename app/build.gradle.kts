@@ -11,8 +11,8 @@ android {
         applicationId = "com.sunplus.editor"
         minSdk = 24
         targetSdk = 34
-        versionCode = 72
-        versionName = "6.2.44"
+        versionCode = 73
+        versionName = "6.2.45"
     }
 
     signingConfigs {

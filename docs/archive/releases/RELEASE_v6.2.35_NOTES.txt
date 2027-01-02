@@ -1,9 +1,0 @@
-ESHRA SAT PRO v6.2.35
-
-- Added Android VIEW handling for M3U/M3U8 playlists shared/opened from file managers.
-- Added content/file URI support for common M3U/M3U8 MIME types and extension-based fallback filters.
-- Improved playlist text decoding for UTF-8 BOM and UTF-16 LE/BE, and normalized line endings.
-- Replaced launcher icon assets with the approved premium satellite-dish artwork across launcher densities and adaptive icon resources.
-- Kept applicationId com.sunplus.editor; versionCode 63; versionName 6.2.35.
-
-Build/signature note: this source package does not itself prove signing-key continuity. The APK must be signed with the same key as the installed release to update in place.

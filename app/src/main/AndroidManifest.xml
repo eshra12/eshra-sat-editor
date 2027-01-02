@@ -12,6 +12,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.SunplusEditor">
         <activity android:name=".MessagesUpdatesActivity" android:exported="false" />
+        <activity android:name=".ReadyMadeLibraryActivity" android:exported="false" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/library_file_paths" />
+        </provider>
         <!-- A single router inspects the real filename before selecting an editor. -->
         <activity android:name=".FileOpenRouterActivity" android:exported="true" android:noHistory="true" android:excludeFromRecents="true">
             <intent-filter>

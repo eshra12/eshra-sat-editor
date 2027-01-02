@@ -57,7 +57,7 @@ class HomeActivity : AppCompatActivity() {
         hero.addView(txt("اختار محرر الملفات المناسب وابدأ التعديل مباشرة.", 13f, Color.rgb(220, 238, 255), false).apply { gravity = Gravity.END; setPadding(0, dp(7), 0, dp(16)) })
         val heroActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         heroActions.addView(pill("＋  فتح ملف قنوات", Color.WHITE, accent).apply { setOnClickListener { showEnginePicker("فتح ملف قنوات") } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        heroActions.addView(pill("ملفاتي  ›", Color.rgb(35, 145, 220), Color.WHITE).apply { setOnClickListener { showEnginePicker("اختيار ملف من ملفاتي") } }, LinearLayout.LayoutParams(0, -2, 1f))
+        heroActions.addView(pill("ملفاتي  ›", Color.rgb(35, 145, 220), Color.WHITE).apply { setOnClickListener { startActivity(Intent(this@HomeActivity, ReadyMadeLibraryActivity::class.java)) } }, LinearLayout.LayoutParams(0, -2, 1f))
         hero.addView(heroActions); content.addView(hero)
 
         content.addView(section("المحررات", "اختار نوع الملف"))

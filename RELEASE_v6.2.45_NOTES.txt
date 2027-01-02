@@ -1,0 +1,8 @@
+ESHRA SAT v6.2.45 — Ready-Made Library
+
+- Added the public ready-made files library to the Home screen “ملفاتي” shortcut.
+- Loads active categories and files using the existing get_library API action.
+- Honors the admin-selected open_mode: open in editor or download only.
+- Honors editor_engine for BIN/ABS (Sunplus) and M3U/M3U8 (IPTV).
+- Existing M3U/M3U8 editor implementation was not changed.
+- Version code: 73.
