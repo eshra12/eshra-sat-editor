@@ -18,12 +18,13 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.[mM][3][uU]" />
-                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.[mM][3][uU][8]" />
-                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.[bB][iI][nN]" />
-                <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.[mM][3][uU]" />
-                <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.[mM][3][uU][8]" />
-                <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.[bB][iI][nN]" />
+                <!-- Do not use */*: it also matches APK installation intents. -->
+                <data android:scheme="content" android:mimeType="application/octet-stream" android:pathPattern=".*\\.[bB][iI][nN]" />
+                <data android:scheme="content" android:mimeType="audio/x-mpegurl" android:pathPattern=".*\\.[mM][3][uU]" />
+                <data android:scheme="content" android:mimeType="application/vnd.apple.mpegurl" android:pathPattern=".*\\.[mM][3][uU][8]" />
+                <data android:scheme="file" android:pathPattern=".*\\.[bB][iI][nN]" />
+                <data android:scheme="file" android:pathPattern=".*\\.[mM][3][uU]" />
+                <data android:scheme="file" android:pathPattern=".*\\.[mM][3][uU][8]" />
             </intent-filter>
         </activity>
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
