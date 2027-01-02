@@ -19,8 +19,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 72' app/build.gradle.kts
-          grep -q 'versionName = "6.2.44"' app/build.gradle.kts
+          grep -q 'versionCode = 73' app/build.gradle.kts
+          grep -q 'versionName = "6.2.45"' app/build.gradle.kts
           grep -q 'applicationId = "com.sunplus.editor"' app/build.gradle.kts
 
       - name: Set up JDK 17
