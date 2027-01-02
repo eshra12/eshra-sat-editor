@@ -27,7 +27,7 @@ class FileOpenRouterActivity : Activity() {
         val target = when (extension) {
             "bin", "abs" -> MainActivity::class.java
             "m3u", "m3u8" -> M3uEditorActivity::class.java
-            else -> when (source.type?.lowercase(Locale.ROOT)) {
+            else -> when (source?.type?.lowercase(Locale.ROOT)) {
                 "audio/x-mpegurl", "application/vnd.apple.mpegurl", "application/x-mpegurl" -> M3uEditorActivity::class.java
                 else -> null
             }
@@ -42,7 +42,7 @@ class FileOpenRouterActivity : Activity() {
             val forward = Intent(this, target).apply {
                 action = Intent.ACTION_VIEW
                 data = uri
-                clipData = source.clipData ?: android.content.ClipData.newUri(contentResolver, displayName.ifBlank { "file" }, uri)
+                clipData = source?.clipData ?: android.content.ClipData.newUri(contentResolver, displayName.ifBlank { "file" }, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(forward)
